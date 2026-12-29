@@ -1,0 +1,870 @@
+<script setup>
+import { ref, computed } from 'vue';
+import {
+  store, GRP, EV_KINDS, POSTER_PRESETS, DAILY_CHECKS,
+  upcomingEv, getRoleObj, isMasterSession, effectiveRoleId,
+  loginAsJamaah, loginAsPengurus, masterSwitchRole, logoutToGuest,
+  toggleDailyCheck, buildEventWaText, saveStore, showToast
+} from '../stores/appStore';
+import { fmt, day } from '../utils/format';
+import { ic } from '../data/icons';
+import TreasuryDashboard from '../components/TreasuryDashboard.vue';
+import AppleDateInput from '../components/AppleDateInput.vue';
+
+// Guest / Login Form State
+const loginMode = ref('jamaah'); // 'jamaah' | 'pengurus'
+const loginName = ref(store.profile.name || '');
+const loginContact = ref('');
+const loginCode = ref('');
+const loginWaOpt = ref(store.waOptIn);
+const loginErr = ref('');
+const showDemoCodes = ref(false);
+
+// Profile Form State (Jamaah ONLY)
+const profErr = ref('');
+
+// Media & Master Tabs
+const mediaTab = ref('events'); // 'events' | 'posts'
+const mediaGrp = ref('bapak');
+const masterTab = ref('kas'); // 'kas' | 'roles'
+const masterSwitchOpen = ref(false);
+
+// Modals for Media & Master
+const evModal = ref({ open: false, id: 0, group: 'bapak', kind: 'Kajian', title: '', speaker: '', date: day(1), time: '', place: '', desc: '', poster: '', err: '' });
+const postModal = ref({ open: false, id: 0, title: '', tag: 'Mutiara Hati', author: 'Bidang Media & Dakwah', body: '', err: '' });
+const roleModal = ref({ open: false, id: '', name: '', code: '', desc: '', perms: ['kegiatan'], err: '' });
+const staffModal = ref({ open: false, name: '', contact: '', roleId: 'bendahara_ops', err: '' });
+
+const activeRoleId = computed(() => effectiveRoleId());
+const activeRoleObj = computed(() => getRoleObj(activeRoleId.value));
+const isMaster = computed(() => isMasterSession());
+const todayChecks = computed(() => store.checks[day(0)] || []);
+
+const allUp = computed(() => upcomingEv());
+const mediaEvents = computed(() => allUp.value.filter((e) => e.group === mediaGrp.value));
+const sortedPosts = computed(() => [...store.posts].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id));
+
+const permLabels = {
+  kas_ops: 'Kas Operasional', kas_bangun: 'Kas Pembangunan', kas_taklim: 'Kas Taklim',
+  kas_all: 'Semua Kas', kegiatan: 'Kegiatan', artikel: 'Mutiara Hati', roles: 'Kelola Role'
+};
+
+function submitLogin() {
+  loginErr.value = '';
+  const contact = loginContact.value.trim();
+  const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact);
+  const isWa = /^(\+?62|0)8\d{7,12}$/.test(contact.replace(/[\s-]/g, ''));
+  if (!isEmail && !isWa) {
+    loginErr.value = 'Masukkan email atau nomor WhatsApp yang valid';
+    return;
+  }
+  if (loginMode.value === 'jamaah') {
+    loginAsJamaah(loginName.value.trim(), contact, loginWaOpt.value);
+    loginContact.value = '';
+  } else {
+    if (!loginCode.value.trim()) {
+      loginErr.value = 'Masukkan kode akses role pengurus';
+      return;
+    }
+    const res = loginAsPengurus(contact, loginCode.value, loginWaOpt.value);
+    if (!res.ok) { loginErr.value = res.error; return; }
+    loginCode.value = '';
+  }
+}
+
+function fillDemoCode(code) {
+  loginMode.value = 'pengurus';
+  if (!loginContact.value) loginContact.value = '081234567890';
+  loginCode.value = code;
+}
+
+function saveProfile() {
+  profErr.value = '';
+  if (!store.profile.name.trim()) { profErr.value = 'Nama lengkap wajib diisi'; return; }
+  if (store.profile.phone.trim()) store.session.user = store.profile.phone.trim();
+  else if (store.profile.email.trim()) store.session.user = store.profile.email.trim();
+  saveStore();
+  showToast('Profil jamaah berhasil disimpan');
+}
+
+// Media: Event CRUD + 4:5 Poster Upload
+function openEvModal(e = null) {
+  evModal.value = {
+    open: true,
+    id: e?.id || 0,
+    group: e?.group || mediaGrp.value,
+    kind: e?.kind || 'Kajian',
+    title: e?.title || '',
+    speaker: e?.speaker || '',
+    date: e?.date || day(1),
+    time: e?.time || '',
+    place: e?.place || '',
+    desc: e?.desc || '',
+    poster: e?.poster || '',
+    err: ''
+  };
+}
+
+function onPosterUpload(ev) {
+  const file = ev.target.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      const W = 540, H = 675;
+      canvas.width = W; canvas.height = H;
+      const ctx = canvas.getContext('2d');
+      const scale = Math.max(W / img.width, H / img.height);
+      const sw = W / scale, sh = H / scale;
+      ctx.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, 0, 0, W, H);
+      evModal.value.poster = canvas.toDataURL('image/jpeg', 0.82);
+      showToast('Poster 4:5 siap digunakan');
+    };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function submitEv() {
+  const m = evModal.value;
+  if (!m.title.trim() || !m.time.trim()) { m.err = 'Judul dan waktu wajib diisi'; return; }
+  if (!m.date || m.date < day(0)) { m.err = 'Tanggal tidak valid atau sudah lewat'; return; }
+  const item = {
+    id: m.id || Date.now(), group: m.group, kind: m.kind, title: m.title.trim(),
+    speaker: m.speaker.trim() || 'Pengurus DKM', date: m.date, time: m.time.trim(),
+    place: m.place.trim() || 'Masjid Babul Jannah', desc: m.desc.trim(), poster: m.poster
+  };
+  const idx = store.ev.findIndex((x) => x.id === item.id);
+  if (idx < 0) store.ev.push(item); else store.ev[idx] = item;
+  mediaGrp.value = item.group;
+  saveStore();
+  m.open = false;
+  showToast(m.id ? 'Agenda diperbarui' : 'Agenda baru ditambahkan');
+}
+
+function deleteEv(id) {
+  store.ev = store.ev.filter((x) => x.id !== id);
+  saveStore();
+  showToast('Agenda dihapus');
+}
+
+function shareEvWa(e) {
+  const msg = buildEventWaText(e);
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(msg).catch(() => {});
+  window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
+  showToast('Undangan WhatsApp disiapkan');
+}
+
+// Media: Blog Mutiara Hati CRUD
+function openPostModal(p = null) {
+  postModal.value = {
+    open: true, id: p?.id || 0, title: p?.title || '', tag: p?.tag || 'Mutiara Hati',
+    author: p?.author || 'Bidang Media & Dakwah', body: p?.body || '', err: ''
+  };
+}
+
+function submitPost() {
+  const m = postModal.value;
+  if (!m.title.trim() || !m.body.trim()) { m.err = 'Judul dan isi artikel wajib diisi'; return; }
+  const item = {
+    id: m.id || Date.now(), title: m.title.trim(), tag: m.tag,
+    author: m.author.trim() || 'Bidang Media & Dakwah', date: day(0),
+    cover: '/assets/kajian-bapak.jpg', likes: m.id ? (store.posts.find((x) => x.id === m.id)?.likes || 12) : 1,
+    body: m.body.trim()
+  };
+  const idx = store.posts.findIndex((x) => x.id === item.id);
+  if (idx < 0) store.posts.push(item); else store.posts[idx] = item;
+  saveStore();
+  m.open = false;
+  showToast(m.id ? 'Artikel diperbarui' : 'Artikel Mutiara Hati diterbitkan');
+}
+
+function deletePost(id) {
+  store.posts = store.posts.filter((x) => x.id !== id);
+  saveStore();
+  showToast('Artikel dihapus');
+}
+
+// Master: Manage Roles + Unique Access Codes
+function openRoleModal(existing = null) {
+  roleModal.value = {
+    open: true,
+    id: existing?.id || '',
+    name: existing?.name || '',
+    code: existing?.code || `ROLE-${String(Math.floor(100 + Math.random() * 900))}`,
+    desc: existing?.desc || '',
+    perms: existing ? [...existing.perms] : ['kegiatan'],
+    err: ''
+  };
+}
+
+function togglePerm(p) {
+  const arr = roleModal.value.perms;
+  const idx = arr.indexOf(p);
+  if (idx >= 0) arr.splice(idx, 1); else arr.push(p);
+}
+
+function submitRole() {
+  const m = roleModal.value;
+  const code = m.code.trim().toUpperCase();
+  if (!m.name.trim() || !code) { m.err = 'Nama role dan kode akses wajib diisi'; return; }
+  const dup = store.roles.find((r) => r.code.toUpperCase() === code && r.id !== m.id);
+  if (dup) { m.err = `Kode akses "${code}" sudah digunakan role lain`; return; }
+
+  if (m.id) {
+    const target = store.roles.find((r) => r.id === m.id);
+    if (target) {
+      target.name = m.name.trim();
+      target.code = code;
+      target.desc = m.desc.trim() || target.desc;
+      if (!target.builtin) target.perms = [...m.perms];
+    }
+    showToast(`Kode & detail "${m.name}" diperbarui`);
+  } else {
+    if (!m.perms.length) { m.err = 'Pilih minimal 1 hak akses'; return; }
+    store.roles.push({
+      id: 'custom_' + Date.now(), code, name: m.name.trim(),
+      desc: m.desc.trim() || 'Role kustom DKM', icon: 'shield',
+      scope: m.perms.includes('kas_all') ? 'all' : null, perms: [...m.perms], builtin: false
+    });
+    showToast(`Role "${m.name}" (${code}) ditambahkan`);
+  }
+  saveStore();
+  m.open = false;
+}
+
+function deleteRole(id) {
+  store.roles = store.roles.filter((r) => r.id !== id);
+  saveStore();
+  showToast('Role kustom dihapus');
+}
+
+function openStaffModal() {
+  staffModal.value = { open: true, name: '', contact: '', roleId: store.roles[0]?.id || 'bendahara_ops', err: '' };
+}
+
+function submitStaff() {
+  const m = staffModal.value;
+  if (!m.name.trim() || !m.contact.trim()) { m.err = 'Nama dan kontak wajib diisi'; return; }
+  store.staff.push({ id: Date.now(), name: m.name.trim(), contact: m.contact.trim(), roleId: m.roleId });
+  saveStore();
+  m.open = false;
+  showToast(`Pengurus "${m.name}" ditambahkan`);
+}
+
+function deleteStaff(id) {
+  store.staff = store.staff.filter((s) => s.id !== id);
+  saveStore();
+  showToast('Pengurus dihapus');
+}
+
+function copyCode(code) {
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(code).catch(() => {});
+  showToast(`Kode akses ${code} disalin`);
+}
+</script>
+
+<template>
+  <div>
+    <!-- 1. GUEST MODE (Default on first visit — no forced dashboard!) -->
+    <template v-if="store.session.type === 'guest'">
+      <div class="login-hero">
+        <img class="login-logo" src="/logo-masjid.png" alt="Logo Masjid Babul Jannah">
+        <div>
+          <span class="badge is-bapak" style="margin-bottom:6px">Mode Tamu (Guest)</span>
+          <h1 class="page-title">Masuk Akun</h1>
+          <p class="page-sub">
+            {{ loginMode === 'jamaah' ? 'Isi profil jamaah untuk WA Blast — tanpa dasbor pengurus' : 'Masuk dengan Kode Akses unik sesuai role pengurus Anda' }}
+          </p>
+        </div>
+      </div>
+
+      <div style="margin-bottom:14px">
+        <div class="pill-tabs" role="group">
+          <button type="button" :aria-pressed="loginMode === 'jamaah'" @click="loginMode = 'jamaah'; loginErr = ''">Jamaah</button>
+          <button type="button" :aria-pressed="loginMode === 'pengurus'" @click="loginMode = 'pengurus'; loginErr = ''">Pengurus DKM</button>
+        </div>
+      </div>
+
+      <section class="card">
+        <form novalidate @submit.prevent="submitLogin">
+          <div v-if="loginMode === 'jamaah'" class="field" style="margin-top:0">
+            <label for="j-name">Nama lengkap</label>
+            <input id="j-name" v-model="loginName" type="text" maxlength="50" placeholder="Contoh: Bpk. Budi Santoso">
+          </div>
+
+          <div class="field" :style="{ marginTop: loginMode === 'jamaah' ? '14px' : '0' }">
+            <label for="who">Email atau nomor WhatsApp</label>
+            <input id="who" v-model="loginContact" type="text" autocomplete="username" placeholder="nama@email.com atau 08123456789">
+          </div>
+
+          <div v-if="loginMode === 'pengurus'" class="field">
+            <label for="role-code">Kode Akses Role</label>
+            <input
+              id="role-code"
+              v-model="loginCode"
+              type="text"
+              maxlength="24"
+              style="text-transform:uppercase;letter-spacing:0.06em;font-weight:600"
+              placeholder="Contoh: OPS-2026"
+              autocomplete="off"
+            >
+            <p class="page-sub" style="margin-top:5px;font-size:11.5px">
+              Setiap role memiliki kode sendiri dan tidak dapat membuka role lain kecuali Master Admin.
+            </p>
+          </div>
+
+          <div class="wa-card">
+            <span class="wa-icon" v-html="ic('bell')" />
+            <div class="wa-copy">
+              <div class="wa-copy-head">
+                <b>Notifikasi WA Blast</b>
+                <span class="badge is-soon">Segera hadir</span>
+              </div>
+              <p>Kontak Anda akan disiapkan untuk jadwal kajian, laporan kas Jum’at, info TPQ & Qurban otomatis via WhatsApp.</p>
+              <label class="wa-check">
+                <input v-model="loginWaOpt" type="checkbox">
+                <span>Daftarkan kontak untuk WA Blast</span>
+              </label>
+            </div>
+          </div>
+
+          <p class="err-msg" role="alert">{{ loginErr }}</p>
+          <button type="submit" class="btn btn-primary">
+            {{ loginMode === 'jamaah' ? 'Masuk sebagai Jamaah' : 'Verifikasi Kode & Masuk' }}
+          </button>
+        </form>
+
+        <!-- Collapsible Demo Access Codes Helper for Development -->
+        <div v-if="loginMode === 'pengurus'" class="demo-codes-box">
+          <button type="button" class="demo-codes-toggle" @click="showDemoCodes = !showDemoCodes">
+            <span><span v-html="ic('key')" style="display:inline-block;vertical-align:-3px;margin-right:5px" />Daftar kode akses demo (untuk uji coba)</span>
+            <span>{{ showDemoCodes ? 'Tutup' : 'Lihat' }}</span>
+          </button>
+          <div v-if="showDemoCodes" class="demo-codes-grid">
+            <button v-for="r in store.roles" :key="r.id" type="button" class="demo-code-item" @click="fillDemoCode(r.code)">
+              <b>{{ r.code }}</b>
+              <span>{{ r.name }}</span>
+            </button>
+          </div>
+        </div>
+      </section>
+    </template>
+
+    <!-- 2. JAMAAH PROFILE ONLY (Zero Dashboard!) -->
+    <template v-else-if="store.session.type === 'jamaah'">
+      <header style="margin-bottom:14px">
+        <h1 class="page-title">Profil Jamaah</h1>
+        <p class="page-sub">Data warga jamaah Masjid Babul Jannah</p>
+      </header>
+
+      <section class="profile-banner">
+        <div class="profile-avatar">{{ (store.profile.name || store.session.user || 'J').slice(0, 2).toUpperCase() }}</div>
+        <div class="profile-meta">
+          <h2>{{ store.profile.name || 'Jamaah Babul Jannah' }}</h2>
+          <p>{{ store.profile.houseNo ? `${store.profile.houseNo} · ` : '' }}{{ store.session.user }}</p>
+        </div>
+        <span class="badge is-bapak">Jamaah</span>
+      </section>
+
+      <section class="card">
+        <form novalidate @submit.prevent="saveProfile">
+          <div class="field" style="margin-top:0">
+            <label for="p-name">Nama lengkap</label>
+            <input id="p-name" v-model="store.profile.name" type="text" maxlength="50" placeholder="Nama Anda">
+          </div>
+          <div class="field">
+            <label for="p-phone">Nomor HP / WhatsApp</label>
+            <input id="p-phone" v-model="store.profile.phone" type="text" maxlength="20" placeholder="0812xxxxxxxx">
+          </div>
+          <div class="field">
+            <label for="p-email">Email (opsional)</label>
+            <input id="p-email" v-model="store.profile.email" type="text" maxlength="60" placeholder="nama@email.com">
+          </div>
+          <div class="field">
+            <label for="p-house">Blok / Nomor Rumah</label>
+            <input id="p-house" v-model="store.profile.houseNo" type="text" maxlength="30" placeholder="Contoh: Blok B3 No. 12">
+          </div>
+          <div class="field">
+            <label for="p-addr">Alamat lengkap</label>
+            <textarea id="p-addr" v-model="store.profile.address" maxlength="160" placeholder="Perumahan / RT / RW" />
+          </div>
+          <div class="field">
+            <label>Jumlah anggota keluarga</label>
+            <div class="stepper-wrap">
+              <span class="stepper-val">{{ store.profile.familyCount }} orang</span>
+              <div class="stepper-btns">
+                <button type="button" @click="store.profile.familyCount = Math.max(1, store.profile.familyCount - 1)">−</button>
+                <button type="button" @click="store.profile.familyCount = Math.min(20, store.profile.familyCount + 1)">+</button>
+              </div>
+            </div>
+          </div>
+          <label class="wa-check" style="margin-top:14px">
+            <input v-model="store.waOptIn" type="checkbox">
+            <span>Aktifkan info kajian & laporan kas via WA Blast</span>
+          </label>
+          <p class="err-msg" role="alert">{{ profErr }}</p>
+          <button type="submit" class="btn btn-primary">Simpan profil</button>
+        </form>
+      </section>
+
+      <div class="sec-head">
+        <h2>Ceklis ibadah hari ini</h2>
+        <span class="checklist-count">{{ todayChecks.length }}/{{ DAILY_CHECKS.length }}</span>
+      </div>
+      <section class="checklist-card">
+        <div class="checklist-grid">
+          <button
+            v-for="item in DAILY_CHECKS"
+            :key="item.id"
+            type="button"
+            class="check-pill"
+            :aria-pressed="todayChecks.includes(item.id)"
+            @click="toggleDailyCheck(item.id)"
+          >
+            <span class="check-box" v-html="ic('check')" />
+            <span>{{ item.label }}</span>
+          </button>
+        </div>
+      </section>
+
+      <button type="button" class="btn btn-ghost" style="margin-top:20px" @click="logoutToGuest">Keluar ke Mode Tamu</button>
+    </template>
+
+    <!-- 3. PENGURUS DKM DASHBOARD (Strictly Isolated by Access Code; ONLY Master can switch roles!) -->
+    <template v-else-if="activeRoleObj">
+      <header class="dash-head">
+        <div class="dash-identity">
+          <span
+            class="dash-role-pill"
+            :class="{ 'is-ibu': activeRoleId === 'bendahara_taklim', 'is-master': activeRoleId === 'master' }"
+          >
+            {{ activeRoleObj.name }}
+          </span>
+          <h1 class="page-title">
+            {{
+              activeRoleId === 'bendahara_ops' ? 'Kas Operasional' :
+              activeRoleId === 'bendahara_bangun' ? 'Kas Pembangunan' :
+              activeRoleId === 'bendahara_taklim' ? 'Kas Majelis Taklim' :
+              activeRoleId === 'media' ? 'Media & Dakwah' :
+              activeRoleId === 'master' ? 'Panel Master' : activeRoleObj.name
+            }}
+          </h1>
+          <p class="dash-user">{{ store.session.user }} · Kode {{ activeRoleObj.code }}</p>
+        </div>
+
+        <!-- ONLY Master Admin gets "Ganti role"! Non-Master roles are 100% locked to their own role. -->
+        <div v-if="isMaster" class="dash-head-actions">
+          <button type="button" class="btn-chip" @click="masterSwitchOpen = true">Ganti role</button>
+        </div>
+      </header>
+
+      <!-- Master Impersonation Banner (when Master is previewing another role) -->
+      <div v-if="isMaster && activeRoleId !== 'master'" class="master-banner">
+        <span>Melihat sebagai <b>{{ activeRoleObj.name }}</b></span>
+        <button type="button" class="btn-chip" @click="masterSwitchRole('master')">Kembali ke Master</button>
+      </div>
+
+      <!-- Role: Bendahara Operasional / Pembangunan / Majelis Taklim -->
+      <TreasuryDashboard
+        v-if="activeRoleId === 'bendahara_ops'"
+        fund-scope="ops"
+        :allow-fund-switch="false"
+      />
+      <TreasuryDashboard
+        v-else-if="activeRoleId === 'bendahara_bangun'"
+        fund-scope="bangun"
+        :allow-fund-switch="false"
+      />
+      <TreasuryDashboard
+        v-else-if="activeRoleId === 'bendahara_taklim'"
+        fund-scope="taklim"
+        :allow-fund-switch="false"
+      />
+
+      <!-- Role: Bagian Media & Dakwah -->
+      <template v-else-if="activeRoleId === 'media'">
+        <div style="margin-bottom:14px">
+          <div class="pill-tabs" role="group">
+            <button type="button" :aria-pressed="mediaTab === 'events'" @click="mediaTab = 'events'">Kajian & Kegiatan</button>
+            <button type="button" :aria-pressed="mediaTab === 'posts'" @click="mediaTab = 'posts'">Mutiara Hati</button>
+          </div>
+        </div>
+
+        <template v-if="mediaTab === 'events'">
+          <div class="stat-pair">
+            <div class="stat-card"><span>Bapak-bapak</span><b>{{ allUp.filter((e) => e.group === 'bapak').length }}</b></div>
+            <div class="stat-card is-ibu"><span>Ibu-ibu</span><b>{{ allUp.filter((e) => e.group === 'ibu').length }}</b></div>
+          </div>
+
+          <button type="button" class="btn btn-primary" @click="openEvModal()">
+            <span v-html="ic('plus')" />Tambah kajian / acara + poster
+          </button>
+
+          <div style="margin-top:16px">
+            <div class="pill-tabs is-3" role="group">
+              <button type="button" data-v="bapak" :aria-pressed="mediaGrp === 'bapak'" @click="mediaGrp = 'bapak'">Bapak-bapak</button>
+              <button type="button" data-v="ibu" :aria-pressed="mediaGrp === 'ibu'" @click="mediaGrp = 'ibu'">Ibu-ibu</button>
+              <button type="button" data-v="umum" :aria-pressed="mediaGrp === 'umum'" @click="mediaGrp = 'umum'">Umum</button>
+            </div>
+          </div>
+
+          <div class="list-card" style="margin-top:12px">
+            <article v-for="e in mediaEvents" :key="e.id" class="ev-item">
+              <div class="ev-poster-thumb">
+                <img v-if="e.poster" :src="e.poster" :alt="e.title">
+                <div v-else class="poster-placeholder" :class="e.group === 'ibu' ? 'is-ibu' : (e.group === 'umum' ? 'is-umum' : '')">
+                  <span v-html="ic('image')" /><small>Poster<br>4:5</small>
+                </div>
+              </div>
+              <div class="ev-body">
+                <div class="ev-badges">
+                  <span class="badge">{{ e.kind }}</span>
+                  <span class="badge" :class="e.group === 'ibu' ? 'is-ibu' : (e.group === 'umum' ? 'is-umum' : 'is-bapak')">{{ GRP[e.group] }}</span>
+                </div>
+                <h3 class="ev-title">{{ e.title }}</h3>
+                <p class="ev-speaker">{{ e.speaker }}</p>
+                <div class="ev-meta">
+                  <span>{{ fmt(e.date, { day: 'numeric', month: 'short' }) }}, {{ e.time }}</span>
+                </div>
+                <div class="ev-actions">
+                  <button type="button" class="ev-btn-edit" @click="openEvModal(e)">Ubah</button>
+                  <button type="button" class="ev-btn-del" @click="deleteEv(e.id)">Hapus</button>
+                  <button type="button" class="ev-btn-share" @click="shareEvWa(e)"><span v-html="ic('share')" />Bagikan</button>
+                </div>
+              </div>
+            </article>
+            <p v-if="!mediaEvents.length" class="empty-state">Belum ada agenda {{ GRP[mediaGrp] }}</p>
+          </div>
+        </template>
+
+        <template v-else>
+          <button type="button" class="btn btn-primary" @click="openPostModal()">
+            <span v-html="ic('plus')" />Tulis artikel Mutiara Hati
+          </button>
+
+          <div class="sec-head">
+            <h2>Artikel terpublikasi</h2>
+            <span class="page-sub" style="margin-top:0">{{ sortedPosts.length }} artikel</span>
+          </div>
+
+          <div class="list-card">
+            <article v-for="p in sortedPosts" :key="p.id" class="ev-item">
+              <div class="ev-body">
+                <div class="ev-badges">
+                  <span class="badge is-bapak">{{ p.tag || 'Mutiara Hati' }}</span>
+                  <span class="badge">{{ fmt(p.date, { day: 'numeric', month: 'short', year: 'numeric' }) }}</span>
+                </div>
+                <h3 class="ev-title">{{ p.title }}</h3>
+                <p class="ev-speaker">{{ p.author }}</p>
+                <p class="ev-desc-preview">{{ p.body }}</p>
+                <div class="ev-actions">
+                  <button type="button" class="ev-btn-edit" @click="openPostModal(p)">Ubah</button>
+                  <button type="button" class="ev-btn-del" @click="deletePost(p.id)">Hapus</button>
+                </div>
+              </div>
+            </article>
+          </div>
+        </template>
+      </template>
+
+      <!-- Role: Master (Super Admin — All Funds + Role & Access Code Manager) -->
+      <template v-else-if="activeRoleId === 'master'">
+        <div style="margin-bottom:14px">
+          <div class="pill-tabs" role="group">
+            <button type="button" :aria-pressed="masterTab === 'kas'" @click="masterTab = 'kas'">Semua Keuangan</button>
+            <button type="button" :aria-pressed="masterTab === 'roles'" @click="masterTab = 'roles'">Role & Kode Akses</button>
+          </div>
+        </div>
+
+        <TreasuryDashboard v-if="masterTab === 'kas'" fund-scope="all" :allow-fund-switch="true" />
+
+        <template v-else>
+          <div class="action-pair" style="margin-top:0">
+            <button type="button" class="btn btn-primary" @click="openRoleModal()">
+              <span v-html="ic('plus')" />Tambah Role
+            </button>
+            <button type="button" class="btn btn-ghost" @click="openStaffModal()">
+              <span v-html="ic('users')" />Pengurus
+            </button>
+          </div>
+
+          <div class="sec-head">
+            <h2>Daftar role & kode akses ({{ store.roles.length }})</h2>
+          </div>
+          <div class="list-card">
+            <div v-for="r in store.roles" :key="r.id" class="role-mgmt-row">
+              <div class="role-mgmt-info">
+                <b>{{ r.name }}</b>
+                <span>{{ r.desc }}</span>
+                <div class="perm-tags">
+                  <button type="button" class="code-badge" @click="copyCode(r.code)">
+                    <span v-html="ic('key')" />{{ r.code }}
+                  </button>
+                  <span v-for="pm in r.perms" :key="pm" class="perm-tag">{{ permLabels[pm] || pm }}</span>
+                </div>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end">
+                <button type="button" class="ev-btn-edit" @click="openRoleModal(r)">Ubah kode</button>
+                <button v-if="!r.builtin" type="button" class="ev-btn-del" @click="deleteRole(r.id)">Hapus</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="sec-head">
+            <h2>Pengurus terdaftar ({{ store.staff.length }})</h2>
+          </div>
+          <div class="list-card">
+            <div v-for="st in store.staff" :key="st.id" class="role-mgmt-row">
+              <div class="role-mgmt-info">
+                <b>{{ st.name }}</b>
+                <span>{{ st.contact }} · {{ getRoleObj(st.roleId)?.name || st.roleId }}</span>
+              </div>
+              <button type="button" class="ev-btn-del" @click="deleteStaff(st.id)">Hapus</button>
+            </div>
+          </div>
+        </template>
+      </template>
+
+      <!-- Custom Role created by Master -->
+      <template v-else>
+        <section class="card" style="margin-bottom:14px">
+          <b style="font-size:14px">Akses Role Kustom</b>
+          <p class="page-sub" style="margin-top:4px">{{ activeRoleObj.desc }}</p>
+        </section>
+        <TreasuryDashboard v-if="(activeRoleObj.perms || []).some((p) => p.startsWith('kas'))" fund-scope="all" :allow-fund-switch="true" />
+        <button v-if="(activeRoleObj.perms || []).includes('kegiatan')" type="button" class="btn btn-primary" style="margin-top:14px" @click="openEvModal()">
+          <span v-html="ic('plus')" />Tambah kajian / acara
+        </button>
+        <button v-if="(activeRoleObj.perms || []).includes('artikel')" type="button" class="btn btn-ghost" style="margin-top:10px" @click="openPostModal()">
+          <span v-html="ic('file-text')" />Tulis artikel Mutiara Hati
+        </button>
+      </template>
+
+      <button type="button" class="btn btn-ghost" style="margin-top:20px" @click="logoutToGuest">Keluar ke Mode Tamu</button>
+    </template>
+
+    <!-- Master-Only Role Switcher Sheet -->
+    <div v-if="isMaster" class="scrim" :class="{ 'is-open': masterSwitchOpen }" :aria-hidden="!masterSwitchOpen" @click.self="masterSwitchOpen = false">
+      <div v-if="masterSwitchOpen" class="sheet" role="dialog" aria-modal="true">
+        <div class="sheet-handle" />
+        <div class="sheet-head">
+          <h2>Ganti Tampilan Role (Master)</h2>
+          <button type="button" class="btn-close" @click="masterSwitchOpen = false" v-html="ic('x')" />
+        </div>
+        <div class="list-card">
+          <button
+            v-for="r in store.roles"
+            :key="r.id"
+            type="button"
+            class="role-row"
+            @click="masterSwitchRole(r.id); masterSwitchOpen = false"
+          >
+            <span class="role-ic" v-html="ic(r.icon || 'shield')" />
+            <span class="role-info">
+              <b>{{ r.name }}</b>
+              <span>Kode: {{ r.code }}</span>
+            </span>
+            <span v-if="activeRoleId === r.id" v-html="ic('check')" style="color:var(--primary)" />
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sheet: Tambah / Ubah Agenda + 4:5 Poster -->
+    <div class="scrim" :class="{ 'is-open': evModal.open }" :aria-hidden="!evModal.open" @click.self="evModal.open = false">
+      <div v-if="evModal.open" class="sheet" role="dialog" aria-modal="true">
+        <div class="sheet-handle" />
+        <div class="sheet-head">
+          <h2>{{ evModal.id ? 'Ubah agenda' : 'Tambah kajian atau acara' }}</h2>
+          <button type="button" class="btn-close" @click="evModal.open = false" v-html="ic('x')" />
+        </div>
+
+        <form novalidate @submit.prevent="submitEv">
+          <div class="field" style="margin-top:0">
+            <label>Poster kegiatan (rasio 4:5 · 1080 × 1350 px)</label>
+            <div class="poster-picker">
+              <div class="poster-preview-mini">
+                <img v-if="evModal.poster" :src="evModal.poster" alt="Preview poster">
+                <div v-else class="poster-placeholder" :class="evModal.group === 'ibu' ? 'is-ibu' : (evModal.group === 'umum' ? 'is-umum' : '')">
+                  <span v-html="ic('image')" /><small>Poster<br>4:5</small>
+                </div>
+              </div>
+              <div class="poster-controls">
+                <p class="poster-spec">Gunakan placeholder bawaan atau unggah poster 4:5 (1080 × 1350 px).</p>
+                <label class="poster-upload-label" for="vue-poster-file">
+                  <span v-html="ic('upload')" />Unggah poster
+                  <input id="vue-poster-file" type="file" accept="image/*" hidden @change="onPosterUpload">
+                </label>
+                <div class="poster-presets">
+                  <button
+                    v-for="pr in POSTER_PRESETS"
+                    :key="pr.key"
+                    type="button"
+                    class="poster-preset-btn"
+                    :aria-pressed="evModal.poster === pr.src"
+                    @click="evModal.poster = pr.src"
+                  >
+                    {{ pr.label }}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Kategori jamaah</label>
+            <div class="apple-segment">
+              <button v-for="(lbl, k) in GRP" :key="k" type="button" :data-seg-val="k" :aria-pressed="evModal.group === k" @click="evModal.group = k">{{ lbl }}</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Jenis agenda</label>
+            <div class="apple-segment">
+              <button v-for="(lbl, k) in EV_KINDS" :key="k" type="button" :aria-pressed="evModal.kind === k" @click="evModal.kind = k">{{ lbl }}</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Judul agenda</label>
+            <input v-model="evModal.title" type="text" maxlength="60" placeholder="Contoh: Kajian Tafsir Juz Amma">
+          </div>
+
+          <div class="field">
+            <label>Pemateri atau penanggung jawab</label>
+            <input v-model="evModal.speaker" type="text" maxlength="44" placeholder="Ust. / Ustzh. ...">
+          </div>
+
+          <AppleDateInput id="ev-dt" v-model="evModal.date" label="Tanggal pelaksanaan (ketik HH/BB/TTTT atau kalender)" :min="day(0)" />
+
+          <div class="field">
+            <label>Waktu</label>
+            <input v-model="evModal.time" type="text" maxlength="24" placeholder="Ba’da Maghrib atau 09.00 WIB">
+          </div>
+
+          <div class="field">
+            <label>Lokasi</label>
+            <input v-model="evModal.place" type="text" maxlength="40" placeholder="Ruang Utama">
+          </div>
+
+          <div class="field">
+            <label>Ringkasan materi / catatan (opsional)</label>
+            <textarea v-model="evModal.desc" maxlength="260" placeholder="Catatan untuk jamaah..." />
+          </div>
+
+          <p class="err-msg" role="alert">{{ evModal.err }}</p>
+          <button type="submit" class="btn btn-primary">Simpan agenda</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Sheet: Artikel Mutiara Hati -->
+    <div class="scrim" :class="{ 'is-open': postModal.open }" :aria-hidden="!postModal.open" @click.self="postModal.open = false">
+      <div v-if="postModal.open" class="sheet" role="dialog" aria-modal="true">
+        <div class="sheet-handle" />
+        <div class="sheet-head">
+          <h2>{{ postModal.id ? 'Ubah artikel' : 'Tulis artikel Mutiara Hati' }}</h2>
+          <button type="button" class="btn-close" @click="postModal.open = false" v-html="ic('x')" />
+        </div>
+        <form novalidate @submit.prevent="submitPost">
+          <div class="field" style="margin-top:0">
+            <label>Judul artikel</label>
+            <input v-model="postModal.title" type="text" maxlength="80" placeholder="Judul tulisan">
+          </div>
+          <div class="field">
+            <label>Kategori</label>
+            <div class="apple-segment">
+              <button v-for="t in ['Mutiara Hati', 'Tausiyah', 'Info DKM']" :key="t" type="button" :aria-pressed="postModal.tag === t" @click="postModal.tag = t">{{ t }}</button>
+            </div>
+          </div>
+          <div class="field">
+            <label>Penulis</label>
+            <input v-model="postModal.author" type="text" maxlength="44">
+          </div>
+          <div class="field">
+            <label>Isi tulisan</label>
+            <textarea v-model="postModal.body" style="min-height:150px" maxlength="2000" placeholder="Tulis renungan di sini..." />
+          </div>
+          <p class="err-msg" role="alert">{{ postModal.err }}</p>
+          <button type="submit" class="btn btn-primary">Terbitkan artikel</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Sheet: Master Add / Edit Role + Access Code -->
+    <div class="scrim" :class="{ 'is-open': roleModal.open }" :aria-hidden="!roleModal.open" @click.self="roleModal.open = false">
+      <div v-if="roleModal.open" class="sheet" role="dialog" aria-modal="true">
+        <div class="sheet-handle" />
+        <div class="sheet-head">
+          <h2>{{ roleModal.id ? 'Ubah Kode & Role' : 'Tambah Role Baru' }}</h2>
+          <button type="button" class="btn-close" @click="roleModal.open = false" v-html="ic('x')" />
+        </div>
+        <form novalidate @submit.prevent="submitRole">
+          <div class="field" style="margin-top:0">
+            <label>Nama role</label>
+            <input v-model="roleModal.name" type="text" maxlength="40" placeholder="Contoh: Koordinator TPQ">
+          </div>
+          <div class="field">
+            <label>Kode Akses Unik</label>
+            <input v-model="roleModal.code" type="text" maxlength="20" style="text-transform:uppercase;letter-spacing:0.06em;font-weight:600" placeholder="Contoh: TPQ-2026">
+          </div>
+          <div class="field">
+            <label>Deskripsi tugas</label>
+            <input v-model="roleModal.desc" type="text" maxlength="70" placeholder="Ringkasan tanggung jawab">
+          </div>
+          <div v-if="!roleModal.id" class="field">
+            <label>Hak akses modul</label>
+            <div style="display:flex;flex-direction:column;gap:8px;margin-top:6px">
+              <label class="wa-check" style="margin-top:0"><input type="checkbox" :checked="roleModal.perms.includes('kas_all')" @change="togglePerm('kas_all')"><span>Akses keuangan & pencatatan kas</span></label>
+              <label class="wa-check" style="margin-top:0"><input type="checkbox" :checked="roleModal.perms.includes('kegiatan')" @change="togglePerm('kegiatan')"><span>Kelola kajian, acara & poster</span></label>
+              <label class="wa-check" style="margin-top:0"><input type="checkbox" :checked="roleModal.perms.includes('artikel')" @change="togglePerm('artikel')"><span>Kelola artikel Mutiara Hati</span></label>
+            </div>
+          </div>
+          <p class="err-msg" role="alert">{{ roleModal.err }}</p>
+          <button type="submit" class="btn btn-primary">Simpan role</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Sheet: Master Add Staff -->
+    <div class="scrim" :class="{ 'is-open': staffModal.open }" :aria-hidden="!staffModal.open" @click.self="staffModal.open = false">
+      <div v-if="staffModal.open" class="sheet" role="dialog" aria-modal="true">
+        <div class="sheet-handle" />
+        <div class="sheet-head">
+          <h2>Tambah Pengurus DKM</h2>
+          <button type="button" class="btn-close" @click="staffModal.open = false" v-html="ic('x')" />
+        </div>
+        <form novalidate @submit.prevent="submitStaff">
+          <div class="field" style="margin-top:0">
+            <label>Nama pengurus</label>
+            <input v-model="staffModal.name" type="text" maxlength="44" placeholder="Contoh: Bpk. Rahmat Hidayat">
+          </div>
+          <div class="field">
+            <label>Email atau nomor WhatsApp</label>
+            <input v-model="staffModal.contact" type="text" maxlength="44" placeholder="0812xxxxxxxx">
+          </div>
+          <div class="field">
+            <label>Tetapkan role</label>
+            <div class="apple-option-grid">
+              <button
+                v-for="r in store.roles"
+                :key="r.id"
+                type="button"
+                class="apple-option-chip"
+                :aria-pressed="staffModal.roleId === r.id"
+                @click="staffModal.roleId = r.id"
+              >
+                {{ r.name }}
+              </button>
+            </div>
+          </div>
+          <p class="err-msg" role="alert">{{ staffModal.err }}</p>
+          <button type="submit" class="btn btn-primary">Simpan pengurus</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</template>
