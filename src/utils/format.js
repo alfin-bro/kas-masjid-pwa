@@ -147,13 +147,76 @@ export function getPrayers(locMode, city, gps) {
 
 export const fmtClock = (mins) => `${pad2(Math.floor(mins / 60) % 24)}.${pad2(mins % 60)}`;
 
-export function getHijriDate() {
+const HIJRI_MONTHS_ID = [
+  'Muharram',
+  'Safar',
+  'Rabiul Awal',
+  'Rabiul Akhir',
+  'Jumadil Awal',
+  'Jumadil Akhir',
+  'Rajab',
+  'Syaban',
+  'Ramadan',
+  'Syawal',
+  'Dzulkaidah',
+  'Dzulhijjah'
+];
+
+// Konversi matematis Masehi -> Hijriyah (algoritma Kuwaiti / Julian Day, 100% lintas-browser)
+function gregorianToHijriFallback(date = new Date()) {
+  let day = date.getDate();
+  let month = date.getMonth() + 1;
+  let year = date.getFullYear();
+
+  if (month < 3) {
+    year -= 1;
+    month += 12;
+  }
+  const a = Math.floor(year / 100);
+  const b = 2 - a + Math.floor(a / 4);
+  const jd = Math.floor(365.25 * (year + 4716)) + Math.floor(30.6001 * (month + 1)) + day + b - 1524;
+
+  let l = jd - 1948440 + 10632;
+  const n = Math.floor((l - 1) / 10631);
+  l = l - 10631 * n + 354;
+  const j =
+    Math.floor((10985 - l) / 5316) * Math.floor((50 * l) / 17719) +
+    Math.floor(l / 5670) * Math.floor((43 * l) / 15238);
+  l =
+    l -
+    Math.floor((30 - j) / 15) * Math.floor((17719 * j) / 50) -
+    Math.floor(j / 16) * Math.floor((15238 * j) / 43) +
+    29;
+
+  const hMonth = Math.floor((24 * l) / 709);
+  const hDay = l - Math.floor((709 * hMonth) / 24);
+  const hYear = 30 * n + j - 30;
+  return { day: hDay, month: hMonth, year: hYear };
+}
+
+export function getHijriDate(date = new Date()) {
   try {
-    const raw = new Intl.DateTimeFormat('id-ID-u-ca-islamic-umalqura', {
-      day: 'numeric', month: 'long', year: 'numeric'
-    }).format(new Date());
-    return raw.replace(/\s*H$/i, '') + ' H';
-  } catch (e) { return ''; }
+    const formatter = new Intl.DateTimeFormat('en-US-u-ca-islamic-umalqura', {
+      calendar: 'islamic-umalqura',
+      day: 'numeric',
+      month: 'numeric',
+      year: 'numeric'
+    });
+    const cal = formatter.resolvedOptions().calendar || '';
+    if (cal.startsWith('islamic')) {
+      const parts = formatter.formatToParts(date);
+      const d = Number(parts.find((p) => p.type === 'day')?.value);
+      const m = Number(parts.find((p) => p.type === 'month')?.value);
+      const y = Number(parts.find((p) => p.type === 'year')?.value);
+      if (y >= 1300 && y <= 1600 && m >= 1 && m <= 12 && d >= 1 && d <= 30) {
+        return `${d} ${HIJRI_MONTHS_ID[m - 1]} ${y} H`;
+      }
+    }
+  } catch (e) {}
+
+  const h = gregorianToHijriFallback(date);
+  const monthName = HIJRI_MONTHS_ID[Math.max(0, Math.min(11, h.month - 1))] || 'Muharram';
+  return `${h.day} ${monthName} ${h.year} H`;
 }
 
 export function terbilang(n) {
