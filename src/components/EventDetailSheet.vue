@@ -26,6 +26,7 @@ function addIcs() {
 </script>
 
 <template>
+  <Teleport to=".app">
   <div class="scrim" :class="{ 'is-open': !!ev }" :aria-hidden="!ev" @click.self="emit('close')">
     <div v-if="ev" class="sheet" role="dialog" aria-modal="true" aria-label="Detail Agenda">
       <div class="sheet-handle" />
@@ -80,4 +81,5 @@ function addIcs() {
       </div>
     </div>
   </div>
+  </Teleport>
 </template>

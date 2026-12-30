@@ -99,12 +99,41 @@ export const TPQ_CLASSES = [
   { level: 'Kelas Al-Qur’an & Tahfidz', age: 'Usia 9–14 tahun', schedule: 'Senin – Jumat, 16.15 – 17.30 WIB', focus: 'Tahsin tilawah, hafalan Juz 30 (Juz Amma) & adab Islami' }
 ];
 
+// ============================================================
+// Konstanta 3 Fitur Baru (Kabar Warga, Layanan Marbot/Aset, Jumat Berkah)
+// [MOCK / LOCAL STATE - Siap disambungkan ke REST API / Supabase]
+// ============================================================
+export const ANNOUNCEMENT_CATS = {
+  sakit: { label: 'Kabar Sakit', badgeClass: 'is-cat-sakit' },
+  duka: { label: 'Berita Duka', badgeClass: 'is-cat-duka' },
+  sosial: { label: 'Info Sosial', badgeClass: 'is-cat-sosial' }
+};
+
+export const QUICK_PRAYERS = [
+  'Syafakallah, semoga lekas sembuh',
+  'Innalillahi, semoga husnul khatimah',
+  'Semoga dimudahkan urusannya'
+];
+
+export const FACILITY_LOCATIONS = {
+  wudhu: 'Tempat Wudhu',
+  ruang_utama: 'Ruang Utama',
+  toilet: 'Toilet',
+  parkiran: 'Parkiran'
+};
+
+export const FACILITY_STATUS = {
+  dilaporkan: { label: 'Dilaporkan', badgeClass: 'is-st-reported' },
+  diproses: { label: 'Diproses', badgeClass: 'is-st-progress' },
+  selesai: { label: 'Selesai', badgeClass: 'is-st-done' }
+};
+
 // Built-in 5 Official Roles — each with a UNIQUE Access Code!
 // Only Master can view/change codes or switch into any role.
 export const BUILTIN_ROLES = [
   { id: 'bendahara_ops', code: 'OPS-2026', name: 'Bendahara Operasional Masjid', desc: 'Khusus kelola kas operasional & maklumat Jum’at', icon: 'wallet', scope: 'ops', perms: ['kas_ops'], builtin: true },
   { id: 'bendahara_bangun', code: 'BGN-2026', name: 'Bendahara Pembangunan Masjid', desc: 'Khusus kelola kas pembangunan & progres target', icon: 'building', scope: 'bangun', perms: ['kas_bangun'], builtin: true },
-  { id: 'bendahara_taklim', code: 'MTI-2026', name: 'Bendahara Majelis Taklim (Ibu-ibu)', desc: 'Khusus kelola kas & laporan keuangan Majelis Taklim', icon: 'heart-handshake', scope: 'taklim', perms: ['kas_taklim'], builtin: true },
+  { id: 'bendahara_taklim', code: 'MTI-2026', name: 'Bendahara MT', desc: 'Khusus kelola kas & laporan keuangan Majelis Taklim', icon: 'heart-handshake', scope: 'taklim', perms: ['kas_taklim'], builtin: true },
   { id: 'media', code: 'MED-2026', name: 'Bagian Media & Dakwah', desc: 'Artikel Mutiara Hati, jadwal kajian, event & poster 4:5', icon: 'megaphone', scope: null, perms: ['kegiatan', 'artikel'], builtin: true },
   { id: 'master', code: 'MASTER-BJ', name: 'Master (Super Admin)', desc: 'Akses penuh seluruh kas, agenda, artikel & kelola kode role', icon: 'shield', scope: 'all', perms: ['kas_all', 'kegiatan', 'artikel', 'roles'], builtin: true }
 ];
@@ -188,22 +217,24 @@ const DEFAULT_DATA = {
   ],
   roles: structuredClone(BUILTIN_ROLES),
   staff: [
-    { id: 401, name: 'Adi Prastiyo', contact: '0812-8800-1101', roleId: 'bendahara_ops' },
-    { id: 402, name: 'H. Hendra Wijaya', contact: '0812-8800-1102', roleId: 'bendahara_bangun' },
-    { id: 403, name: 'Hj. Siti Aminah', contact: '0813-8800-1103', roleId: 'bendahara_taklim' },
-    { id: 404, name: 'Muhammad Fajar', contact: '0815-8800-1104', roleId: 'media' },
-    { id: 405, name: 'H. Ahmad Subhan', contact: '0811-8800-1100', roleId: 'master' }
+    { id: 401, name: 'Adi Prastiyo', gender: 'pria', contact: '0812-8800-1101', roleId: 'bendahara_ops' },
+    { id: 402, name: 'H. Hendra Wijaya', gender: 'pria', contact: '0812-8800-1102', roleId: 'bendahara_bangun' },
+    { id: 403, name: 'Hj. Siti Aminah', gender: 'wanita', contact: '0813-8800-1103', roleId: 'bendahara_taklim' },
+    { id: 404, name: 'Muhammad Fajar', gender: 'pria', contact: '0815-8800-1104', roleId: 'media' },
+    { id: 405, name: 'H. Ahmad Subhan', gender: 'pria', contact: '0811-8800-1100', roleId: 'master' }
   ],
   // Default session is GUEST (no dashboard redirect!)
   session: {
     type: 'guest', // 'guest' | 'jamaah' | 'pengurus'
     user: null,
     roleId: null,
-    activeRoleId: null // Only Master can switch activeRoleId to inspect other roles!
+    activeRoleId: null, // Only Master can switch activeRoleId to inspect other roles!
+    previewAsJamaah: false // Pengurus can preview Jamaah UI to verify live updates
   },
   waOptIn: true,
   profile: {
     name: '',
+    gender: '', // 'pria' | 'wanita'
     phone: '',
     email: '',
     houseNo: '',
@@ -220,7 +251,194 @@ const DEFAULT_DATA = {
   savedEv: [],
   likedPosts: [],
   savedPosts: [],
-  likedPortals: []
+  likedPortals: [],
+
+  // [MOCK / LOCAL STATE] 1. Papan Kabar Warga & Titip Doa (announcements)
+  announcements: [
+    {
+      id: 501,
+      category: 'sakit',
+      title: 'Mohon doa kesembuhan untuk Bpk. H. Mulyadi (Blok C2)',
+      description: 'Saat ini beliau sedang menjalani perawatan rawat inap di RS Hermina Grand Wisata. Mohon keikhlasan doa seluruh jamaah agar Allah mengangkat penyakit beliau dan diberi kesembuhan sempurna.',
+      status: 'approved',
+      amin_count: 34,
+      prayers: [
+        { id: 1, text: 'Syafakallah, semoga lekas sembuh', author: 'Bpk. Ridwan (Blok B1)', created_at: day(0) },
+        { id: 2, text: 'Semoga dimudahkan urusannya', author: 'Ibu Siti (Blok A4)', created_at: day(0) }
+      ],
+      created_at: day(0)
+    },
+    {
+      id: 502,
+      category: 'duka',
+      title: 'Innalillahi, berpulang ibunda dari Bpk. Arifin (Blok A7)',
+      description: 'Telah berpulang ke rahmatullah Ibu Hj. Fatimah binti Hasan pada pukul 05.20 WIB. Shalat jenazah dilaksanakan ba\'da Dzuhur di Masjid Babul Jannah. Semoga almarhumah husnul khatimah.',
+      status: 'approved',
+      amin_count: 52,
+      prayers: [
+        { id: 3, text: 'Innalillahi, semoga husnul khatimah', author: 'Keluarga Blok C4', created_at: day(-1) }
+      ],
+      created_at: day(-1)
+    },
+    {
+      id: 503,
+      category: 'sosial',
+      title: 'Donor darah rutin & cek tensi gratis warga Mustika Park Place',
+      description: 'Bekerja sama dengan PMI Kabupaten Bekasi di Serambi Utama Masjid Babul Jannah, Ahad pukul 08.00 sampai 11.30 WIB. Terbuka untuk jamaah dan warga sekitar usia 17 sampai 60 tahun.',
+      status: 'approved',
+      amin_count: 19,
+      prayers: [
+        { id: 4, text: 'Semoga dimudahkan urusannya', author: 'Pengurus RT 03', created_at: day(-2) }
+      ],
+      created_at: day(-2)
+    }
+  ],
+  aminedAnnouncements: [],
+
+  // [MOCK / LOCAL STATE] 2A. Lapor Fasilitas Marbot (facility_reports)
+  facility_reports: [
+    {
+      id: 601,
+      location: 'wudhu',
+      photo_url: '/assets/masjid-hero.jpg',
+      note: 'Kran wudhu sisi kiri nomor 3 agak bocor saat ditutup penuh, air masih menetes pelan.',
+      status: 'diproses',
+      after_photo_url: '',
+      created_at: day(0)
+    },
+    {
+      id: 602,
+      location: 'ruang_utama',
+      photo_url: '/assets/kajian-bapak.jpg',
+      note: 'AC split sebelah kanan shaf depan kurang dingin, perlu pembersihan filter.',
+      status: 'selesai',
+      after_photo_url: '/assets/kajian-bapak.jpg',
+      created_at: day(-3)
+    },
+    {
+      id: 603,
+      location: 'parkiran',
+      photo_url: '/assets/masjid-hero.jpg',
+      note: 'Lampu sorot sudut parkiran motor padam saat malam hari ba\'da Isya.',
+      status: 'dilaporkan',
+      after_photo_url: '',
+      created_at: day(-1)
+    }
+  ],
+
+  // [MOCK / LOCAL STATE] 3. Tracker Jumat Berkah Real-Time (dikelola khusus Bendahara Majelis Taklim)
+  jumat_berkah_cycles: [
+    {
+      id: 801,
+      friday_date: getCycleFriday(new Date(), 0),
+      target_portions: 150,
+      collected_portions: 112,
+      price_per_portion: 18000,
+      distribution_photo_url: '/assets/jumat-berkah.jpg',
+      distribution_caption: 'Dokumentasi penyaluran Jumat pekan lalu: 150 paket nasi box dan air mineral dibagikan ba\'da Jumat untuk jamaah, pengemudi ojek daring, dan warga sekitar Mustika Park Place.',
+      menu_items: [
+        'Nasi Putih Pulen',
+        'Ayam Bakar Madu & Sambal Lalap',
+        'Tumis Buncis Wortel',
+        'Kurma 3 Butir & Air Mineral Gelas'
+      ],
+      duty_officers: [
+        { role: 'Penanggung Jawab', name: 'Hj. Siti Aminah (Bendahara MT)' },
+        { role: 'Koordinator Dapur & Menu', name: 'Ibu Dewi Rahmawati (Blok B2)' },
+        { role: 'Tim Packing & Serambi', name: 'Ibu Nurul Hidayah & Ibu Rina' },
+        { role: 'Tim Distribusi Halaman', name: 'Bpk. Syamsul & Remaja Masjid' }
+      ],
+      supporting_info: {
+        time: 'Ba\'da Shalat Jum\'at (mulai 12.30 WIB)',
+        location: 'Serambi Utama & Gerbang Masjid Babul Jannah',
+        dropoff_deadline: 'Pengantaran makanan langsung paling lambat 11.15 WIB',
+        recipients: 'Jamaah Jum\'at, pengemudi ojek daring, petugas kebersihan & warga sekitar Setu'
+      },
+      expenses: [
+        { id: 1, title: 'Belanja ayam, beras & bumbu dapur (112 porsi)', amount: 1280000, date: day(-1) },
+        { id: 2, title: 'Box makanan kraft, sendok & tisu', amount: 165000, date: day(-1) },
+        { id: 3, title: 'Air mineral 4 dus & kurma', amount: 185000, date: day(0) }
+      ]
+    }
+  ],
+  contributions: [
+    {
+      id: 901,
+      cycle_id: 801,
+      donor_name: 'Keluarga Bpk. Agus (Blok C1)',
+      type: 'qris',
+      portions: 30,
+      delivery_eta: '',
+      proof_url: '/assets/jumat-berkah.jpg',
+      proof_via: 'upload',
+      status: 'verified',
+      created_at: day(-1)
+    },
+    {
+      id: 902,
+      cycle_id: 801,
+      donor_name: 'Hamba Allah',
+      type: 'qris',
+      portions: 40,
+      delivery_eta: '',
+      proof_url: '',
+      proof_via: 'wa',
+      status: 'verified',
+      created_at: day(-1)
+    },
+    {
+      id: 903,
+      cycle_id: 801,
+      donor_name: 'Ibu-ibu Majelis Taklim Blok B',
+      type: 'antar_langsung',
+      portions: 25,
+      delivery_eta: '10.30 WIB',
+      proof_url: '',
+      proof_via: 'antar',
+      status: 'verified',
+      created_at: day(0)
+    },
+    {
+      id: 904,
+      cycle_id: 801,
+      donor_name: 'Hamba Allah',
+      type: 'qris',
+      portions: 17,
+      delivery_eta: '',
+      proof_url: '/assets/masjid-hero.jpg',
+      proof_via: 'upload',
+      status: 'pending',
+      created_at: day(0)
+    }
+  ],
+
+  // [MOCK / LOCAL STATE] Antrean verifikasi konfirmasi transfer infaq kas (Operasional / Pembangunan / Taklim)
+  pending_transfers: [
+    {
+      id: 951,
+      fund: 'ops',
+      donor_name: 'Hamba Allah',
+      amount: 250000,
+      method: 'QRIS',
+      note: 'Infaq Operasional Masjid',
+      proof_url: '/assets/masjid-hero.jpg',
+      proof_via: 'upload', // 'upload' | 'wa'
+      status: 'pending', // 'pending' | 'verified' | 'rejected'
+      created_at: day(0)
+    },
+    {
+      id: 952,
+      fund: 'bangun',
+      donor_name: 'Keluarga Blok B3',
+      amount: 1000000,
+      method: 'Transfer Bank',
+      note: 'Wakaf keramik lantai 2',
+      proof_url: '',
+      proof_via: 'wa',
+      status: 'pending',
+      created_at: day(0)
+    }
+  ]
 };
 
 const STORAGE_KEY = 'dkm-babul-jannah-vue-v1';
@@ -229,10 +447,28 @@ function loadState() {
   try {
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEY));
     if (raw && Array.isArray(raw.tx) && Array.isArray(raw.ev)) {
+      const mergedRoles = Array.isArray(raw.roles) && raw.roles.length
+        ? raw.roles.map((r) => (r.id === 'bendahara_taklim' && r.name === 'Bendahara Majelis Taklim (Ibu-ibu)' ? { ...r, name: 'Bendahara MT' } : r))
+        : structuredClone(BUILTIN_ROLES);
+      const mergedStaff = Array.isArray(raw.staff) && raw.staff.length
+        ? raw.staff.map((st) => {
+          const def = DEFAULT_DATA.staff.find((d) => d.roleId === st.roleId);
+          return def && !st.gender ? { ...st, gender: def.gender } : st;
+        })
+        : structuredClone(DEFAULT_DATA.staff);
       return Object.assign(structuredClone(DEFAULT_DATA), raw, {
         session: Object.assign(structuredClone(DEFAULT_DATA.session), raw.session || {}),
         profile: Object.assign(structuredClone(DEFAULT_DATA.profile), raw.profile || {}),
-        roles: Array.isArray(raw.roles) && raw.roles.length ? raw.roles : structuredClone(BUILTIN_ROLES)
+        roles: mergedRoles,
+        staff: mergedStaff,
+        announcements: Array.isArray(raw.announcements) ? raw.announcements : structuredClone(DEFAULT_DATA.announcements),
+        aminedAnnouncements: Array.isArray(raw.aminedAnnouncements) ? raw.aminedAnnouncements : [],
+        facility_reports: Array.isArray(raw.facility_reports) ? raw.facility_reports : structuredClone(DEFAULT_DATA.facility_reports),
+        jumat_berkah_cycles: Array.isArray(raw.jumat_berkah_cycles) && raw.jumat_berkah_cycles.length
+          ? raw.jumat_berkah_cycles.map((c, i) => Object.assign(structuredClone(DEFAULT_DATA.jumat_berkah_cycles[i] || DEFAULT_DATA.jumat_berkah_cycles[0]), c))
+          : structuredClone(DEFAULT_DATA.jumat_berkah_cycles),
+        contributions: Array.isArray(raw.contributions) ? raw.contributions : structuredClone(DEFAULT_DATA.contributions),
+        pending_transfers: Array.isArray(raw.pending_transfers) ? raw.pending_transfers : structuredClone(DEFAULT_DATA.pending_transfers)
       });
     }
   } catch (e) {}
@@ -244,6 +480,7 @@ export const store = reactive(loadState());
 export const ui = reactive({
   toast: '',
   infaqSheet: { open: false, fund: 'ops', method: 'qris' },
+  doaModal: { open: false, donor: 'Hamba Allah', purpose: 'Infaq Masjid Babul Jannah', summary: '' },
   cityPopover: false
 });
 
@@ -268,6 +505,18 @@ export function closeInfaq() {
   ui.infaqSheet.open = false;
 }
 
+export function openDoaModal({ donor = 'Hamba Allah', purpose = 'Infaq Masjid Babul Jannah', summary = '' } = {}) {
+  ui.toast = '';
+  ui.doaModal.donor = String(donor || '').trim() || 'Hamba Allah';
+  ui.doaModal.purpose = purpose;
+  ui.doaModal.summary = summary;
+  ui.doaModal.open = true;
+}
+
+export function closeDoaModal() {
+  ui.doaModal.open = false;
+}
+
 // Finance selectors
 export const liveTx = (fund) => store.tx.filter((t) => !t.void && (!fund || fund === 'all' || t.fund === fund));
 export const balance = (fund) => liveTx(fund).reduce((acc, t) => acc + (t.type === 'in' ? t.amount : -t.amount), OPEN[fund] || 0);
@@ -280,11 +529,33 @@ export const getRoleObj = (id) => store.roles.find((r) => r.id === id) || null;
 export const isMasterSession = () => store.session.type === 'pengurus' && store.session.roleId === 'master';
 export const effectiveRoleId = () => (isMasterSession() ? (store.session.activeRoleId || 'master') : store.session.roleId);
 
+// Salutation Helper: "Bpk. [nama]" atau "Ibu [nama]" berdasarkan pilihan Pria / Wanita
+export function formatSalutation(name, gender) {
+  const clean = String(name || '').trim();
+  if (!clean) return '';
+  if (/^(bpk\.?|bapak|ibu)\s+/i.test(clean)) return clean;
+  if (gender === 'pria') return `Bpk. ${clean}`;
+  if (gender === 'wanita') return `Ibu ${clean}`;
+  return clean;
+}
+
+export function getActiveDisplayName() {
+  if (store.session.type === 'pengurus') {
+    const st = store.staff.find((s) => s.roleId === store.session.roleId);
+    if (st?.name) return formatSalutation(st.name, st.gender);
+  }
+  if (store.profile.name?.trim()) {
+    return formatSalutation(store.profile.name, store.profile.gender);
+  }
+  return 'Jamaah';
+}
+
 // Auth Actions (Guest / Jamaah / Pengurus via Unique Access Code)
-export function loginAsJamaah(name, contact, waOptIn) {
-  store.session = { type: 'jamaah', user: contact, roleId: null, activeRoleId: null };
+export function loginAsJamaah(name, contact, waOptIn, gender = '') {
+  store.session = { type: 'jamaah', user: contact, roleId: null, activeRoleId: null, previewAsJamaah: false };
   store.waOptIn = Boolean(waOptIn);
-  if (name) store.profile.name = name;
+  if (name) store.profile.name = String(name).trim().replace(/^(bpk\.?|bapak|ibu)\s+/i, '');
+  if (gender === 'pria' || gender === 'wanita') store.profile.gender = gender;
   if (/^(\+?62|0)8/.test(contact.replace(/[\s-]/g, '')) && !store.profile.phone) store.profile.phone = contact;
   if (contact.includes('@') && !store.profile.email) store.profile.email = contact;
   saveStore();
@@ -301,12 +572,27 @@ export function loginAsPengurus(contact, accessCode, waOptIn) {
     type: 'pengurus',
     user: contact,
     roleId: matched.id,
-    activeRoleId: matched.id
+    activeRoleId: matched.id,
+    previewAsJamaah: false
   };
   store.waOptIn = Boolean(waOptIn);
   saveStore();
   showToast(`Masuk sebagai ${matched.name}`);
   return { ok: true, role: matched };
+}
+
+export function enterJamaahPreview() {
+  if (store.session.type !== 'pengurus') return;
+  store.session.previewAsJamaah = true;
+  saveStore();
+  showToast('Mode pratinjau Jamaah aktif');
+}
+
+export function exitJamaahPreview() {
+  if (store.session.type !== 'pengurus') return;
+  store.session.previewAsJamaah = false;
+  saveStore();
+  showToast('Kembali ke Dasbor Pengurus');
 }
 
 export function masterSwitchRole(roleId) {
@@ -316,7 +602,7 @@ export function masterSwitchRole(roleId) {
 }
 
 export function logoutToGuest() {
-  store.session = { type: 'guest', user: null, roleId: null, activeRoleId: null };
+  store.session = { type: 'guest', user: null, roleId: null, activeRoleId: null, previewAsJamaah: false };
   saveStore();
   showToast('Kembali ke Mode Tamu (Guest)');
 }
@@ -408,49 +694,55 @@ export function buildMaklumatText(fund, weekOffset, treasurer) {
     : ['OPERASIONAL', 'Operasional', 'operasional'];
 
   const friLong = fmt(friIso, { day: 'numeric', month: 'long', year: 'numeric' });
-  const fmtRpDot = (v) => `Rp.${Math.abs(Math.round(v)).toLocaleString('id-ID')}`;
-  const fmtRpSp = (v) => `Rp ${Math.abs(Math.round(v)).toLocaleString('id-ID')}`;
+  const fmtRpLine = (v) => `Rp ${Math.abs(Math.round(v)).toLocaleString('id-ID')},-`;
 
   const inLines = ins.length
-    ? ins.map((t) => `- ${t.title} ${fmt(t.date, { day: 'numeric', month: 'short', year: 'numeric' })} sebesar ${fmtRpDot(t.amount)},-`).join('\n')
-    : '- Belum ada pemasukan tercatat pada pekan ini';
+    ? ins.map((t) => `▪ ${t.title} => ${fmtRpLine(t.amount)}`).join('\n')
+    : '▪ Belum ada pemasukan pekan ini';
   const outLines = outs.length
-    ? outs.map((t) => `- ${t.title} ${fmt(t.date, { day: 'numeric', month: 'short', year: '2-digit' })} ${fmtRpSp(t.amount)}`).join('\n')
-    : '- Belum ada pengeluaran tercatat pada pekan ini';
+    ? outs.map((t) => `▪ ${t.title} => ${fmtRpLine(t.amount)}`).join('\n')
+    : '▪ Belum ada pengeluaran pekan ini';
 
   const signer = (treasurer || (fund === 'bangun' ? 'H. Hendra Wijaya' : store.treasurerName) || 'Adi Prastiyo').trim();
+  const sep = '━━━━━━━━━━━━━━━━━━━━';
+  const subSep = '┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄';
 
   return [
-    '_Assalamualaikum Warahmatullahi Wabarokatuh_',
+    '_Assalamu\'alaikum Warahmatullahi Wabarakatuh_',
     '',
-    `*Laporan Kas Saldo ${labels[0]} Masjid Babul Jannah , Jum'at ${friLong}*`,
+    sep,
+    `*MAKLUMAT KAS ${labels[0]}*`,
+    '*MASJID BABUL JANNAH*',
+    `Jum'at, ${friLong}`,
+    sep,
     '',
-    `Saldo Awal ${labels[1]} Masjid Babul Jannah Sebesar :`,
-    `*${fmtRpDot(saldoAwal)} ( ${terbilang(saldoAwal)} )*`,
+    `*Saldo Awal ${labels[1]} :*`,
+    `*${fmtRpLine(saldoAwal)}*`,
+    `_(${terbilang(saldoAwal)})_`,
     '',
+    subSep,
+    '*PEMASUKAN*',
     inLines,
+    `*Total Pemasukan => ${fmtRpLine(totalIn)}*`,
     '',
-    `Total pemasukan dalam satu pekan sebesar ${fmtRpDot(totalIn)},-`,
-    '',
+    subSep,
+    '*PENGELUARAN*',
     outLines,
+    `*Total Pengeluaran => ${fmtRpLine(totalOut)}*`,
     '',
-    'Total pengeluaran untuk satu pekan ini sebesar :',
-    `${fmtRpDot(totalOut)},-`,
+    sep,
+    `*SALDO AKHIR ${labels[0]}*`,
+    `*${fmtRpLine(saldoAkhir)}*`,
+    `_(${terbilang(saldoAkhir)})_`,
+    sep,
     '',
-    `Maka saldo akhir keuangan ${labels[2]} Masjid Babul Jannah sampai saat ini sebesar :`,
-    `*${fmtRpDot(saldoAkhir)} ( ${terbilang(saldoAkhir)} )*`,
+    'Jazakumullahu khairan katsiran. Semoga infaq, shadaqah, dan wakaf jama\'ah dibalas Allah SWT dengan pahala yang berlipat ganda. Aamiin.',
     '',
-    'Jazakumullahu ahsanal jaza',
-    '',
-    'Semoga infaq shadaqah/wakaf para jama\'ah untuk OPERASIONAL MASJID BABUL JANNAH dan PEMBANGUNAN MASJID BABUL JANNAH',
-    'senantiasa dibalas dengan pahala yang berlipat ganda ... Aamiin...',
-    '',
-    '_Wassalamu\'alaikum warahmatullahi Wabarokatuh_',
+    '_Wassalamu\'alaikum Warahmatullahi Wabarakatuh_',
     '',
     `Bendahara ${labels[1]}`,
-    'DKM Babul Jannah',
-    '',
-    signer
+    'DKM Masjid Babul Jannah',
+    `*${signer}*`
   ].join('\n');
 }
 
@@ -466,46 +758,54 @@ export function buildTaklimReportText(ym, treasurer) {
   const totalIn = ins.reduce((a, t) => a + t.amount, 0);
   const totalOut = outs.reduce((a, t) => a + t.amount, 0);
   const saldoAkhir = saldoAwal + totalIn - totalOut;
-  const fmtRpDot = (v) => `Rp.${Math.abs(Math.round(v)).toLocaleString('id-ID')}`;
-  const fmtRpSp = (v) => `Rp ${Math.abs(Math.round(v)).toLocaleString('id-ID')}`;
+  const fmtRpLine = (v) => `Rp ${Math.abs(Math.round(v)).toLocaleString('id-ID')},-`;
+  const sep = '━━━━━━━━━━━━━━━━━━━━';
+  const subSep = '┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄';
 
   const inLines = ins.length
-    ? ins.map((t) => `- ${t.title} (${fmt(t.date, { day: 'numeric', month: 'short' })}) : ${fmtRpSp(t.amount)}`).join('\n')
-    : '- Belum ada pemasukan tercatat pada bulan ini';
+    ? ins.map((t) => `▪ ${t.title} => ${fmtRpLine(t.amount)}`).join('\n')
+    : '▪ Belum ada pemasukan bulan ini';
   const outLines = outs.length
-    ? outs.map((t) => `- ${t.title} (${fmt(t.date, { day: 'numeric', month: 'short' })}) : ${fmtRpSp(t.amount)}`).join('\n')
-    : '- Belum ada pengeluaran tercatat pada bulan ini';
+    ? outs.map((t) => `▪ ${t.title} => ${fmtRpLine(t.amount)}`).join('\n')
+    : '▪ Belum ada pengeluaran bulan ini';
 
   const signer = (treasurer || store.taklimTreasurerName || 'Hj. Siti Aminah').trim();
 
   return [
     '_Assalamu\'alaikum Warahmatullahi Wabarakatuh_',
     '',
-    '*Laporan Keuangan Majelis Taklim Ibu-ibu Masjid Babul Jannah*',
-    `Periode : ${getMonthLabel(ym, false)}`,
+    sep,
+    '*LAPORAN KAS MAJELIS TAKLIM*',
+    '*MASJID BABUL JANNAH*',
+    `Periode: ${getMonthLabel(ym, false)}`,
+    sep,
     '',
-    'Saldo Awal :',
-    `*${fmtRpDot(saldoAwal)} ( ${terbilang(saldoAwal)} )*`,
+    '*Saldo Awal :*',
+    `*${fmtRpLine(saldoAwal)}*`,
+    `_(${terbilang(saldoAwal)})_`,
     '',
-    '*Pemasukan :*',
+    subSep,
+    '*PEMASUKAN*',
     inLines,
-    `Total Pemasukan : *${fmtRpDot(totalIn)},-*`,
+    `*Total Pemasukan => ${fmtRpLine(totalIn)}*`,
     '',
-    '*Pengeluaran :*',
+    subSep,
+    '*PENGELUARAN*',
     outLines,
-    `Total Pengeluaran : *${fmtRpDot(totalOut)},-*`,
+    `*Total Pengeluaran => ${fmtRpLine(totalOut)}*`,
     '',
-    'Saldo Akhir Kas Majelis Taklim :',
-    `*${fmtRpDot(saldoAkhir)} ( ${terbilang(saldoAkhir)} )*`,
+    sep,
+    '*SALDO AKHIR MAJELIS TAKLIM*',
+    `*${fmtRpLine(saldoAkhir)}*`,
+    `_(${terbilang(saldoAkhir)})_`,
+    sep,
     '',
-    'Jazakumullahu khairan katsiran kepada seluruh Ibu-ibu jamaah Majelis Taklim Masjid Babul Jannah. Semoga menjadi amal jariyah yang berkah. Aamiin.',
+    'Jazakumullahu khairan katsiran kepada seluruh Ibu-ibu Majelis Taklim Masjid Babul Jannah. Aamiin.',
     '',
     '_Wassalamu\'alaikum Warahmatullahi Wabarakatuh_',
     '',
-    'Bendahara Majelis Taklim Ibu-ibu',
-    'Masjid Babul Jannah',
-    '',
-    signer
+    'Bendahara Majelis Taklim',
+    `*${signer}*`
   ].join('\n');
 }
 
@@ -514,7 +814,7 @@ export function buildEventWaText(e) {
   return [
     '_Assalamu\'alaikum Warahmatullahi Wabarakatuh_',
     '',
-    `*Undangan ${e.kind} ${GRP[e.group]} — Masjid Babul Jannah*`,
+    `*Undangan ${e.kind} ${GRP[e.group]} - Masjid Babul Jannah*`,
     '',
     `Tema : *${e.title}*`,
     `Pemateri : ${e.speaker}`,
@@ -526,6 +826,345 @@ export function buildEventWaText(e) {
     'Mari hadir dan ajak keluarga serta tetangga. Semoga langkah kita menuju majelis kebaikan diberkahi Allah SWT.',
     '',
     '_Wassalamu\'alaikum Warahmatullahi Wabarakatuh_',
-    'Bagian Media & Dakwah — DKM Babul Jannah'
+    'Bagian Media & Dakwah - DKM Babul Jannah'
   ].join('\n');
+}
+
+// ============================================================
+// Actions: 1. Kabar Warga & Titip Doa (announcements)
+// [MOCK / LOCAL STATE - Ganti isi fungsi dengan fetch API nanti]
+// ============================================================
+export function hasAmined(id) {
+  return store.aminedAnnouncements.includes(id);
+}
+
+export function aminAnnouncement(id) {
+  if (hasAmined(id)) {
+    showToast('Anda sudah mengaminkan kabar ini');
+    return false;
+  }
+  const item = store.announcements.find((a) => a.id === id);
+  if (!item) return false;
+  // Optimistic UI update + localStorage anti-spam lock
+  item.amin_count = (item.amin_count || 0) + 1;
+  store.aminedAnnouncements.push(id);
+  saveStore();
+  showToast('Aamiin. Doa Anda tercatat');
+  return true;
+}
+
+export function addQuickPrayer(id, prayerText) {
+  const item = store.announcements.find((a) => a.id === id);
+  if (!item) return false;
+  if (!Array.isArray(item.prayers)) item.prayers = [];
+  const author = formatSalutation(store.profile.name, store.profile.gender) || 'Jamaah Babul Jannah';
+  item.prayers.unshift({
+    id: Date.now(),
+    text: prayerText,
+    author,
+    created_at: day(0)
+  });
+  // Jika belum mengaminkan, ikut naikkan counter Aamiin sekali
+  if (!hasAmined(id)) {
+    item.amin_count = (item.amin_count || 0) + 1;
+    store.aminedAnnouncements.push(id);
+  }
+  saveStore();
+  showToast('Titipan doa berhasil dikirim');
+  return true;
+}
+
+export function submitAnnouncement({ category, title, description }) {
+  const item = {
+    id: Date.now(),
+    category,
+    title: String(title || '').trim(),
+    description: String(description || '').trim(),
+    status: 'pending',
+    amin_count: 1,
+    prayers: [],
+    created_at: day(0)
+  };
+  store.announcements.unshift(item);
+  saveStore();
+  showToast('Kabar terkirim, menunggu verifikasi DKM');
+  return item;
+}
+
+export function setAnnouncementStatus(id, status) {
+  const item = store.announcements.find((a) => a.id === id);
+  if (!item) return;
+  item.status = status;
+  saveStore();
+  showToast(status === 'approved' ? 'Kabar disetujui & tampil publik' : 'Status kabar diperbarui');
+}
+
+// ============================================================
+// Actions: 2A. Lapor Fasilitas Marbot (facility_reports)
+// ============================================================
+export function submitFacilityReport({ location, photo_url, note }) {
+  const report = {
+    id: Date.now(),
+    location,
+    photo_url: photo_url || '',
+    note: String(note || '').trim(),
+    status: 'dilaporkan',
+    after_photo_url: '',
+    created_at: day(0)
+  };
+  store.facility_reports.unshift(report);
+  saveStore();
+  showToast('Laporan fasilitas dikirim ke Marbot & DKM');
+  return report;
+}
+
+export function updateFacilityStatus(id, status, afterPhotoUrl = '') {
+  const item = store.facility_reports.find((r) => r.id === id);
+  if (!item) return;
+  item.status = status;
+  if (afterPhotoUrl) item.after_photo_url = afterPhotoUrl;
+  saveStore();
+  showToast(`Status laporan diubah ke ${FACILITY_STATUS[status]?.label || status}`);
+}
+
+// ============================================================
+// Actions: 3. Tracker Jumat Berkah Real-Time
+// ============================================================
+export function getActiveJumatCycle() {
+  const cycle = store.jumat_berkah_cycles[0];
+  if (!cycle) return null;
+  const list = store.contributions.filter((c) => c.cycle_id === cycle.id && c.status !== 'rejected');
+  const collected = list.reduce((sum, c) => sum + Number(c.portions || 0), 0);
+  const verifiedPortions = list.filter((c) => c.status === 'verified').reduce((sum, c) => sum + Number(c.portions || 0), 0);
+  const qrisPortions = list.filter((c) => c.type === 'qris').reduce((sum, c) => sum + Number(c.portions || 0), 0);
+  const dropoffPortions = list.filter((c) => c.type === 'antar_langsung').reduce((sum, c) => sum + Number(c.portions || 0), 0);
+  const totalFundsIn = qrisPortions * Number(cycle.price_per_portion || 18000);
+  const expenses = Array.isArray(cycle.expenses) ? cycle.expenses : [];
+  const totalExpense = expenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
+  const remainingFunds = totalFundsIn - totalExpense;
+
+  cycle.collected_portions = collected;
+  return {
+    ...cycle,
+    collected_portions: collected,
+    verified_portions: verifiedPortions,
+    pending_portions: Math.max(0, collected - verifiedPortions),
+    qris_portions: qrisPortions,
+    dropoff_portions: dropoffPortions,
+    contribution_count: list.length,
+    total_funds_in: totalFundsIn,
+    expenses,
+    total_expense: totalExpense,
+    remaining_funds: remainingFunds,
+    remaining_portions: Math.max(0, cycle.target_portions - collected),
+    percent: Math.min(100, Math.round((collected / Math.max(1, cycle.target_portions)) * 100))
+  };
+}
+
+export function addJumatExpense({ title, amount, date }) {
+  const cycle = store.jumat_berkah_cycles[0];
+  if (!cycle) return;
+  if (!Array.isArray(cycle.expenses)) cycle.expenses = [];
+  cycle.expenses.push({
+    id: Date.now(),
+    title: String(title || '').trim(),
+    amount: Math.max(0, Math.round(Number(amount) || 0)),
+    date: date || day(0)
+  });
+  store.lastUpdated = Date.now();
+  saveStore();
+  showToast('Pengeluaran Jumat Berkah dicatat');
+}
+
+export function deleteJumatExpense(id) {
+  const cycle = store.jumat_berkah_cycles[0];
+  if (!cycle || !Array.isArray(cycle.expenses)) return;
+  cycle.expenses = cycle.expenses.filter((e) => e.id !== id);
+  store.lastUpdated = Date.now();
+  saveStore();
+  showToast('Pengeluaran dihapus');
+}
+
+export function updateJumatCycleInfo({ target_portions, price_per_portion, menu_items, duty_officers }) {
+  const cycle = store.jumat_berkah_cycles[0];
+  if (!cycle) return;
+  if (target_portions) cycle.target_portions = Math.max(10, Math.round(Number(target_portions)));
+  if (price_per_portion) cycle.price_per_portion = Math.max(5000, Math.round(Number(price_per_portion)));
+  if (Array.isArray(menu_items)) cycle.menu_items = menu_items.filter(Boolean);
+  if (Array.isArray(duty_officers)) cycle.duty_officers = duty_officers;
+  store.lastUpdated = Date.now();
+  saveStore();
+  showToast('Info Jumat Berkah diperbarui');
+}
+
+export function buildJumatReportText(signerName) {
+  const c = getActiveJumatCycle();
+  if (!c) return '';
+  const fmtRpLine = (v) => `Rp ${Math.abs(Math.round(v)).toLocaleString('id-ID')},-`;
+  const friLong = fmt(c.friday_date, { day: 'numeric', month: 'long', year: 'numeric' });
+  const sep = '━━━━━━━━━━━━━━━━━━━━';
+  const subSep = '┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄';
+  const menuLines = (c.menu_items || []).map((m) => `▪ ${m}`).join('\n');
+  const expLines = c.expenses.length
+    ? c.expenses.map((e) => `▪ ${e.title} => ${fmtRpLine(e.amount)}`).join('\n')
+    : '▪ Belum ada pengeluaran tercatat';
+  const signer = (signerName || store.taklimTreasurerName || 'Hj. Siti Aminah').trim();
+  const sisaLabel = c.remaining_funds >= 0
+    ? `*Sisa Dana => ${fmtRpLine(c.remaining_funds)}*\n_(Untuk kas Jumat Berkah pekan berikutnya)_`
+    : `*Selisih / Subsidi Kas MT => ${fmtRpLine(c.remaining_funds)}*`;
+
+  return [
+    '_Assalamu\'alaikum Warahmatullahi Wabarakatuh_',
+    '',
+    sep,
+    '*LAPORAN JUMAT BERKAH*',
+    '*MASJID BABUL JANNAH*',
+    `Jum'at, ${friLong}`,
+    sep,
+    '',
+    '*PORSI TERKUMPUL*',
+    `▪ Total => *${c.collected_portions} / ${c.target_portions} porsi* (${c.percent}%)`,
+    `▪ Transfer/QRIS => ${c.qris_portions} porsi (${fmtRpLine(c.total_funds_in)})`,
+    `▪ Antar langsung => ${c.dropoff_portions} porsi`,
+    '',
+    subSep,
+    '*MENU PEKAN INI*',
+    menuLines || '▪ Nasi box & air mineral',
+    '',
+    subSep,
+    '*PENGELUARAN BELANJA*',
+    expLines,
+    `*Total Pengeluaran => ${fmtRpLine(c.total_expense)}*`,
+    '',
+    sep,
+    sisaLabel,
+    sep,
+    '',
+    'Jazakumullahu khairan katsiran kepada seluruh muhsinin Masjid Babul Jannah. Aamiin.',
+    '',
+    '_Wassalamu\'alaikum Warahmatullahi Wabarakatuh_',
+    '',
+    'Bendahara Majelis Taklim',
+    `*${signer}*`
+  ].join('\n');
+}
+
+export function buildTransferWaText({ purpose, amount, donor, method, extra = '' }) {
+  const nominalText = amount ? `Rp ${Math.round(Number(amount)).toLocaleString('id-ID')},-` : 'Rp ...';
+  const lines = [
+    '_Assalamu\'alaikum Warahmatullahi Wabarakatuh_',
+    '',
+    '*Konfirmasi Bukti Transfer - Masjid Babul Jannah*',
+    `▪ Tujuan : *${purpose}*`,
+    `▪ Nominal : *${nominalText}*`,
+    `▪ Atas Nama : ${String(donor || '').trim() || 'Hamba Allah'}`,
+    `▪ Metode : ${method || 'Transfer / QRIS'}`
+  ];
+  if (extra) lines.push(`▪ Keterangan : ${extra}`);
+  lines.push('', '_(Mohon lampirkan screenshot bukti transfer pada chat ini)_', '', 'Jazakumullahu khairan katsiran.');
+  return lines.join('\n');
+}
+
+export function submitPendingTransfer({ fund, donor_name, amount, method, note, proof_url, proof_via }) {
+  const item = {
+    id: Date.now(),
+    fund: fund || 'ops',
+    donor_name: String(donor_name || '').trim() || 'Hamba Allah',
+    amount: Math.max(0, Math.round(Number(amount) || 0)),
+    method: method || 'QRIS',
+    note: String(note || '').trim() || `Infaq ${FUND_SHORT[fund] || 'Masjid'}`,
+    proof_url: proof_url || '',
+    proof_via: proof_via || (proof_url ? 'upload' : 'wa'),
+    status: 'pending',
+    created_at: day(0)
+  };
+  store.pending_transfers.unshift(item);
+  saveStore();
+  showToast('Konfirmasi infaq terkirim, menunggu verifikasi Bendahara');
+  return item;
+}
+
+export function verifyPendingTransfer(id) {
+  const item = store.pending_transfers.find((p) => p.id === id);
+  if (!item || item.status === 'verified') return;
+  item.status = 'verified';
+  const catName = item.fund === 'bangun'
+    ? 'Wakaf Pembangunan'
+    : (item.fund === 'taklim' ? 'Infaq Majelis Taklim' : 'Donasi Transfer');
+  store.tx.push({
+    id: Date.now(),
+    date: item.created_at || day(0),
+    fund: item.fund,
+    type: 'in',
+    cat: catName,
+    title: item.note || `Infaq ${item.donor_name}`,
+    amount: item.amount,
+    donor: item.donor_name,
+    method: item.method,
+    proof_url: item.proof_url || '',
+    proof_via: item.proof_via || '',
+    void: false
+  });
+  store.lastUpdated = Date.now();
+  saveStore();
+  showToast('Transfer terverifikasi & otomatis masuk buku kas');
+}
+
+export function rejectPendingTransfer(id) {
+  const item = store.pending_transfers.find((p) => p.id === id);
+  if (!item) return;
+  item.status = 'rejected';
+  saveStore();
+  showToast('Konfirmasi transfer ditolak');
+}
+
+export function submitJumatContribution({ donor_name, type, portions, delivery_eta, proof_url = '', proof_via = '' }) {
+  const cycle = store.jumat_berkah_cycles[0];
+  if (!cycle) return null;
+  const qty = Math.max(1, Math.round(Number(portions) || 0));
+  const contrib = {
+    id: Date.now(),
+    cycle_id: cycle.id,
+    donor_name: String(donor_name || '').trim() || 'Hamba Allah',
+    type: type === 'antar_langsung' ? 'antar_langsung' : 'qris',
+    portions: qty,
+    delivery_eta: type === 'antar_langsung' ? (String(delivery_eta || '').trim() || '10.30 WIB') : '',
+    proof_url: proof_url || '',
+    proof_via: proof_via || (type === 'antar_langsung' ? 'antar' : (proof_url ? 'upload' : 'wa')),
+    status: 'pending',
+    created_at: day(0)
+  };
+  store.contributions.unshift(contrib);
+  cycle.collected_portions = store.contributions
+    .filter((c) => c.cycle_id === cycle.id && c.status !== 'rejected')
+    .reduce((sum, c) => sum + Number(c.portions || 0), 0);
+  saveStore();
+  showToast(
+    type === 'antar_langsung'
+      ? `Pengantaran ${qty} porsi berhasil dicatat`
+      : `Konfirmasi ${qty} porsi terkirim ke Bendahara MT`
+  );
+  return contrib;
+}
+
+export function verifyJumatContribution(id) {
+  const item = store.contributions.find((c) => c.id === id);
+  if (!item) return;
+  item.status = 'verified';
+  saveStore();
+  showToast('Kontribusi Jumat Berkah terverifikasi');
+}
+
+export function rejectJumatContribution(id) {
+  const item = store.contributions.find((c) => c.id === id);
+  if (!item) return;
+  item.status = 'rejected';
+  const cycle = store.jumat_berkah_cycles[0];
+  if (cycle) {
+    cycle.collected_portions = store.contributions
+      .filter((c) => c.cycle_id === cycle.id && c.status !== 'rejected')
+      .reduce((sum, c) => sum + Number(c.portions || 0), 0);
+  }
+  saveStore();
+  showToast('Titipan Jumat Berkah ditolak');
 }

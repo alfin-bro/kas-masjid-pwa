@@ -3,8 +3,8 @@ import { ref, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import {
   store, ui, FUND_HOME, FUND_SHORT, TARGET, DAILY_CHECKS, GRP,
-  balance, sum30, sortedTx, upcomingEv, getDailyHadith,
-  toggleDailyCheck, toggleSavedEv, openInfaq
+  balance, sum30, sortedTx, upcomingEv, getDailyHadith, getActiveJumatCycle,
+  getActiveDisplayName, toggleDailyCheck, toggleSavedEv, openInfaq
 } from '../stores/appStore';
 import { rp, fmt, fmtUpdated, getPrayers, fmtClock, getHijriDate, day, evRelativeLabel } from '../utils/format';
 import { ic } from '../data/icons';
@@ -24,6 +24,7 @@ const curBal = computed(() => balance(homeFund.value));
 const in30 = computed(() => sum30(homeFund.value, 'in'));
 const out30 = computed(() => sum30(homeFund.value, 'out'));
 const buildPct = computed(() => Math.max(0, Math.min(100, Math.round((balance('bangun') / TARGET) * 100))));
+const jumatCycle = computed(() => getActiveJumatCycle());
 
 const recentTx = computed(() =>
   sortedTx(store.tx.filter((t) => !t.void && t.fund === homeFund.value && (homeFlt.value === 'all' || t.type === homeFlt.value))).slice(0, 4)
@@ -31,6 +32,7 @@ const recentTx = computed(() =>
 const nextEvents = computed(() => upcomingEv().slice(0, 2));
 const hadith = computed(() => getDailyHadith());
 const todayChecks = computed(() => store.checks[day(0)] || []);
+const greetingName = computed(() => getActiveDisplayName());
 </script>
 
 <template>
@@ -40,7 +42,7 @@ const todayChecks = computed(() => store.checks[day(0)] || []);
       <div class="brand-lockup">
         <img class="brand-logo" src="/logo-masjid.png" alt="Logo Masjid Babul Jannah">
         <div class="brand-text">
-          <p class="greeting">Assalamu’alaikum</p>
+          <p class="greeting">Assalamu’alaikum, <strong>{{ greetingName }}</strong></p>
           <h1 class="mosque-name">Masjid Babul Jannah</h1>
         </div>
       </div>
@@ -120,6 +122,45 @@ const todayChecks = computed(() => store.checks[day(0)] || []);
         <span v-html="ic('qr-code')" />Salurkan Infaq · QRIS / Bank
       </button>
     </section>
+
+    <!-- Non-Flat Editorial Card: Jumat Berkah (Photo + Warm Brown Gradient) -->
+    <button
+      v-if="jumatCycle"
+      type="button"
+      class="jb-featured-card"
+      :style="{ backgroundImage: `url(${jumatCycle.distribution_photo_url || '/assets/jumat-berkah.jpg'})` }"
+      @click="router.push('/jumat-berkah')"
+    >
+      <div class="jb-featured-top">
+        <span class="jb-featured-badge">
+          <span v-html="ic('utensils')" />Jumat Berkah · {{ fmt(jumatCycle.friday_date, { day: 'numeric', month: 'short' }) }}
+        </span>
+        <span class="jb-featured-pct">{{ jumatCycle.percent }}%</span>
+      </div>
+
+      <div class="jb-featured-main">
+        <h2>{{ jumatCycle.collected_portions }} / {{ jumatCycle.target_portions }} porsi terkumpul</h2>
+        <p>Menu pekan ini: {{ (jumatCycle.menu_items || []).slice(0, 2).join(', ') }}</p>
+      </div>
+
+      <div class="jb-featured-track">
+        <span class="jb-featured-fill" :style="{ width: jumatCycle.percent + '%' }" />
+      </div>
+
+      <div class="jb-featured-foot">
+        <span>Sisa kebutuhan {{ jumatCycle.remaining_portions }} porsi</span>
+        <span class="jb-featured-cta">Lihat detail & berbagi <span v-html="ic('chevron-right')" /></span>
+      </div>
+    </button>
+
+    <!-- Akses Cepat Mutiara Hati & Profil DKM -->
+    <button type="button" class="home-quick-btn" style="width:100%;margin-top:10px;justify-content:space-between;padding:10px 14px" @click="router.push('/masjid')">
+      <span style="display:inline-flex;align-items:center;gap:8px">
+        <span v-html="ic('book-open')" />
+        <span>Mutiara Hati & Susunan DKM</span>
+      </span>
+      <span v-html="ic('chevron-right')" />
+    </button>
 
     <!-- Catatan Transaksi -->
     <div class="sec-head">

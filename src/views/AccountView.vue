@@ -1,19 +1,26 @@
 <script setup>
 import { ref, computed } from 'vue';
+import { useRouter } from 'vue-router';
 import {
   store, GRP, EV_KINDS, POSTER_PRESETS, DAILY_CHECKS,
-  upcomingEv, getRoleObj, isMasterSession, effectiveRoleId,
-  loginAsJamaah, loginAsPengurus, masterSwitchRole, logoutToGuest,
-  toggleDailyCheck, buildEventWaText, saveStore, showToast
+  ANNOUNCEMENT_CATS, FACILITY_LOCATIONS, FACILITY_STATUS,
+  upcomingEv, getRoleObj, isMasterSession, effectiveRoleId, formatSalutation,
+  loginAsJamaah, loginAsPengurus, enterJamaahPreview, masterSwitchRole, logoutToGuest,
+  toggleDailyCheck, buildEventWaText, saveStore, showToast,
+  setAnnouncementStatus, updateFacilityStatus
 } from '../stores/appStore';
 import { fmt, day } from '../utils/format';
 import { ic } from '../data/icons';
 import TreasuryDashboard from '../components/TreasuryDashboard.vue';
+import TaklimJumatManager from '../components/TaklimJumatManager.vue';
 import AppleDateInput from '../components/AppleDateInput.vue';
+
+const router = useRouter();
 
 // Guest / Login Form State
 const loginMode = ref('jamaah'); // 'jamaah' | 'pengurus'
 const loginName = ref(store.profile.name || '');
+const loginGender = ref(store.profile.gender || 'pria'); // 'pria' | 'wanita'
 const loginContact = ref('');
 const loginCode = ref('');
 const loginWaOpt = ref(store.waOptIn);
@@ -23,11 +30,17 @@ const showDemoCodes = ref(false);
 // Profile Form State (Jamaah ONLY)
 const profErr = ref('');
 
-// Media & Master Tabs
+// Media, Taklim & Master Tabs
 const mediaTab = ref('events'); // 'events' | 'posts'
 const mediaGrp = ref('bapak');
-const masterTab = ref('kas'); // 'kas' | 'roles'
+const taklimTab = ref('kas'); // 'kas' | 'jumat'
+const masterTab = ref('kas'); // 'kas' | 'moderasi' | 'roles'
 const masterSwitchOpen = ref(false);
+
+function switchToJamaahView() {
+  enterJamaahPreview();
+  router.push('/');
+}
 
 // Modals for Media & Master
 const evModal = ref({ open: false, id: 0, group: 'bapak', kind: 'Kajian', title: '', speaker: '', date: day(1), time: '', place: '', desc: '', poster: '', err: '' });
@@ -59,7 +72,15 @@ function submitLogin() {
     return;
   }
   if (loginMode.value === 'jamaah') {
-    loginAsJamaah(loginName.value.trim(), contact, loginWaOpt.value);
+    if (!loginName.value.trim()) {
+      loginErr.value = 'Nama lengkap wajib diisi';
+      return;
+    }
+    if (!loginGender.value) {
+      loginErr.value = 'Pilih jenis kelamin (Pria / Wanita)';
+      return;
+    }
+    loginAsJamaah(loginName.value.trim(), contact, loginWaOpt.value, loginGender.value);
     loginContact.value = '';
   } else {
     if (!loginCode.value.trim()) {
@@ -78,11 +99,24 @@ function fillDemoCode(code) {
   loginCode.value = code;
 }
 
+function quickLoginJamaah() {
+  const defaultName = (store.profile.name || 'Budi Santoso').replace(/^(bpk\.?|bapak|ibu)\s+/i, '');
+  loginAsJamaah(defaultName, store.profile.phone || '081288009911', true, store.profile.gender || 'pria');
+}
+
+function quickLoginRole(r) {
+  const staffMatch = store.staff.find((s) => s.roleId === r.id);
+  const contact = staffMatch?.contact || `${r.id}@babuljannah.id`;
+  loginAsPengurus(contact, r.code, true);
+}
+
 function saveProfile() {
   profErr.value = '';
   if (!store.profile.name.trim()) { profErr.value = 'Nama lengkap wajib diisi'; return; }
-  if (store.profile.phone.trim()) store.session.user = store.profile.phone.trim();
-  else if (store.profile.email.trim()) store.session.user = store.profile.email.trim();
+  if (!store.profile.gender) { profErr.value = 'Jenis kelamin (Pria / Wanita) wajib dipilih'; return; }
+  if (!store.profile.phone.trim()) { profErr.value = 'Nomor HP / WhatsApp wajib diisi'; return; }
+  store.profile.name = store.profile.name.trim().replace(/^(bpk\.?|bapak|ibu)\s+/i, '');
+  store.session.user = store.profile.phone.trim();
   saveStore();
   showToast('Profil jamaah berhasil disimpan');
 }
@@ -268,40 +302,88 @@ function copyCode(code) {
 
 <template>
   <div>
-    <!-- 1. GUEST MODE (Default on first visit — no forced dashboard!) -->
+    <!-- 1. GUEST MODE (Default on first visit - no forced dashboard!) -->
     <template v-if="store.session.type === 'guest'">
       <div class="login-hero">
         <img class="login-logo" src="/logo-masjid.png" alt="Logo Masjid Babul Jannah">
         <div>
-          <span class="badge is-bapak" style="margin-bottom:6px">Mode Tamu (Guest)</span>
+          <span class="badge is-bapak" style="margin-bottom:6px">Mode Develop · Login Cepat</span>
           <h1 class="page-title">Masuk Akun</h1>
-          <p class="page-sub">
-            {{ loginMode === 'jamaah' ? 'Isi profil jamaah untuk WA Blast — tanpa dasbor pengurus' : 'Masuk dengan Kode Akses unik sesuai role pengurus Anda' }}
-          </p>
+          <p class="page-sub">Pilih role langsung 1 klik untuk uji coba, atau gunakan form manual di bawah</p>
         </div>
       </div>
 
-      <div style="margin-bottom:14px">
-        <div class="pill-tabs" role="group">
-          <button type="button" :aria-pressed="loginMode === 'jamaah'" @click="loginMode = 'jamaah'; loginErr = ''">Jamaah</button>
-          <button type="button" :aria-pressed="loginMode === 'pengurus'" @click="loginMode = 'pengurus'; loginErr = ''">Pengurus DKM</button>
-        </div>
+      <!-- Direct 1-Tap Login for All Roles (Develop Mode) -->
+      <div class="sec-head" style="margin-top:4px">
+        <h2>Masuk langsung (Pengurus & Jamaah)</h2>
+      </div>
+      <div class="list-card">
+        <button
+          v-for="r in store.roles"
+          :key="r.id"
+          type="button"
+          class="role-row"
+          @click="quickLoginRole(r)"
+        >
+          <span
+            class="role-ic"
+            :style="r.id === 'bendahara_taklim' ? 'background:var(--ibu-soft);color:var(--ibu-ink);border-color:var(--ibu-border)' : (r.id === 'master' ? 'background:#eceff2;color:#1f2937;border-color:rgba(31,41,55,0.16)' : '')"
+            v-html="ic(r.icon || 'shield')"
+          />
+          <span class="role-info">
+            <b>Login {{ r.name }}</b>
+            <span>{{ r.desc }} · Kode {{ r.code }}</span>
+          </span>
+          <span v-html="ic('chevron-right')" style="color:var(--muted);flex-shrink:0" />
+        </button>
+
+        <button type="button" class="role-row" @click="quickLoginJamaah">
+          <span class="role-ic" v-html="ic('user')" />
+          <span class="role-info">
+            <b>Login Jamaah (Warga)</b>
+            <span>Akses profil warga, alamat, keluarga & ceklis ibadah</span>
+          </span>
+          <span v-html="ic('chevron-right')" style="color:var(--muted);flex-shrink:0" />
+        </button>
       </div>
 
-      <section class="card">
+      <!-- Manual Login Form (Production-Ready Access Code Flow) -->
+      <div class="sec-head">
+        <h2>Masuk manual (Email / WA & Kode)</h2>
+        <button type="button" class="text-link" @click="showDemoCodes = !showDemoCodes">
+          {{ showDemoCodes ? 'Sembunyikan' : 'Buka form' }}
+        </button>
+      </div>
+
+      <section v-if="showDemoCodes" class="card">
+        <div style="margin-bottom:14px">
+          <div class="pill-tabs" role="group">
+            <button type="button" :aria-pressed="loginMode === 'jamaah'" @click="loginMode = 'jamaah'; loginErr = ''">Jamaah</button>
+            <button type="button" :aria-pressed="loginMode === 'pengurus'" @click="loginMode = 'pengurus'; loginErr = ''">Pengurus DKM</button>
+          </div>
+        </div>
+
         <form novalidate @submit.prevent="submitLogin">
           <div v-if="loginMode === 'jamaah'" class="field" style="margin-top:0">
-            <label for="j-name">Nama lengkap</label>
-            <input id="j-name" v-model="loginName" type="text" maxlength="50" placeholder="Contoh: Bpk. Budi Santoso">
+            <label for="j-name">Nama lengkap<span class="req-star" aria-hidden="true">*</span></label>
+            <input id="j-name" v-model="loginName" type="text" maxlength="50" placeholder="Contoh: Budi Santoso">
+          </div>
+
+          <div v-if="loginMode === 'jamaah'" class="field">
+            <label>Jenis kelamin<span class="req-star" aria-hidden="true">*</span></label>
+            <div class="apple-segment seg-tall" role="group">
+              <button type="button" :aria-pressed="loginGender === 'pria'" @click="loginGender = 'pria'">Pria (Bpk.)</button>
+              <button type="button" data-seg-val="ibu" :aria-pressed="loginGender === 'wanita'" @click="loginGender = 'wanita'">Wanita (Ibu)</button>
+            </div>
           </div>
 
           <div class="field" :style="{ marginTop: loginMode === 'jamaah' ? '14px' : '0' }">
-            <label for="who">Email atau nomor WhatsApp</label>
+            <label for="who">Email atau nomor WhatsApp<span class="req-star" aria-hidden="true">*</span></label>
             <input id="who" v-model="loginContact" type="text" autocomplete="username" placeholder="nama@email.com atau 08123456789">
           </div>
 
           <div v-if="loginMode === 'pengurus'" class="field">
-            <label for="role-code">Kode Akses Role</label>
+            <label for="role-code">Kode Akses Role<span class="req-star" aria-hidden="true">*</span></label>
             <input
               id="role-code"
               v-model="loginCode"
@@ -311,7 +393,7 @@ function copyCode(code) {
               placeholder="Contoh: OPS-2026"
               autocomplete="off"
             >
-            <p class="page-sub" style="margin-top:5px;font-size:11.5px">
+            <p class="page-sub" style="margin-top:5px">
               Setiap role memiliki kode sendiri dan tidak dapat membuka role lain kecuali Master Admin.
             </p>
           </div>
@@ -336,20 +418,6 @@ function copyCode(code) {
             {{ loginMode === 'jamaah' ? 'Masuk sebagai Jamaah' : 'Verifikasi Kode & Masuk' }}
           </button>
         </form>
-
-        <!-- Collapsible Demo Access Codes Helper for Development -->
-        <div v-if="loginMode === 'pengurus'" class="demo-codes-box">
-          <button type="button" class="demo-codes-toggle" @click="showDemoCodes = !showDemoCodes">
-            <span><span v-html="ic('key')" style="display:inline-block;vertical-align:-3px;margin-right:5px" />Daftar kode akses demo (untuk uji coba)</span>
-            <span>{{ showDemoCodes ? 'Tutup' : 'Lihat' }}</span>
-          </button>
-          <div v-if="showDemoCodes" class="demo-codes-grid">
-            <button v-for="r in store.roles" :key="r.id" type="button" class="demo-code-item" @click="fillDemoCode(r.code)">
-              <b>{{ r.code }}</b>
-              <span>{{ r.name }}</span>
-            </button>
-          </div>
-        </div>
       </section>
     </template>
 
@@ -363,20 +431,29 @@ function copyCode(code) {
       <section class="profile-banner">
         <div class="profile-avatar">{{ (store.profile.name || store.session.user || 'J').slice(0, 2).toUpperCase() }}</div>
         <div class="profile-meta">
-          <h2>{{ store.profile.name || 'Jamaah Babul Jannah' }}</h2>
+          <h2>{{ formatSalutation(store.profile.name, store.profile.gender) || 'Jamaah Babul Jannah' }}</h2>
           <p>{{ store.profile.houseNo ? `${store.profile.houseNo} · ` : '' }}{{ store.session.user }}</p>
         </div>
-        <span class="badge is-bapak">Jamaah</span>
+        <span class="badge" :class="store.profile.gender === 'wanita' ? 'is-ibu' : 'is-bapak'">
+          {{ store.profile.gender === 'wanita' ? 'Ibu-ibu' : (store.profile.gender === 'pria' ? 'Bapak-bapak' : 'Jamaah') }}
+        </span>
       </section>
 
       <section class="card">
         <form novalidate @submit.prevent="saveProfile">
           <div class="field" style="margin-top:0">
-            <label for="p-name">Nama lengkap</label>
-            <input id="p-name" v-model="store.profile.name" type="text" maxlength="50" placeholder="Nama Anda">
+            <label for="p-name">Nama lengkap<span class="req-star" aria-hidden="true">*</span></label>
+            <input id="p-name" v-model="store.profile.name" type="text" maxlength="50" placeholder="Contoh: Budi Santoso">
           </div>
           <div class="field">
-            <label for="p-phone">Nomor HP / WhatsApp</label>
+            <label>Jenis kelamin<span class="req-star" aria-hidden="true">*</span></label>
+            <div class="apple-segment seg-tall" role="group">
+              <button type="button" :aria-pressed="store.profile.gender === 'pria'" @click="store.profile.gender = 'pria'">Pria (Bpk.)</button>
+              <button type="button" data-seg-val="ibu" :aria-pressed="store.profile.gender === 'wanita'" @click="store.profile.gender = 'wanita'">Wanita (Ibu)</button>
+            </div>
+          </div>
+          <div class="field">
+            <label for="p-phone">Nomor HP / WhatsApp<span class="req-star" aria-hidden="true">*</span></label>
             <input id="p-phone" v-model="store.profile.phone" type="text" maxlength="20" placeholder="0812xxxxxxxx">
           </div>
           <div class="field">
@@ -456,8 +533,9 @@ function copyCode(code) {
         </div>
 
         <!-- ONLY Master Admin gets "Ganti role"! Non-Master roles are 100% locked to their own role. -->
-        <div v-if="isMaster" class="dash-head-actions">
-          <button type="button" class="btn-chip" @click="masterSwitchOpen = true">Ganti role</button>
+        <div class="dash-head-actions" style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">
+          <button type="button" class="btn-chip" @click="switchToJamaahView">Ubah ke Mode Jamaah</button>
+          <button v-if="isMaster" type="button" class="btn-chip" @click="masterSwitchOpen = true">Ganti role</button>
         </div>
       </header>
 
@@ -467,7 +545,7 @@ function copyCode(code) {
         <button type="button" class="btn-chip" @click="masterSwitchRole('master')">Kembali ke Master</button>
       </div>
 
-      <!-- Role: Bendahara Operasional / Pembangunan / Majelis Taklim -->
+      <!-- Role: Bendahara Operasional / Pembangunan -->
       <TreasuryDashboard
         v-if="activeRoleId === 'bendahara_ops'"
         fund-scope="ops"
@@ -478,11 +556,22 @@ function copyCode(code) {
         fund-scope="bangun"
         :allow-fund-switch="false"
       />
-      <TreasuryDashboard
-        v-else-if="activeRoleId === 'bendahara_taklim'"
-        fund-scope="taklim"
-        :allow-fund-switch="false"
-      />
+
+      <!-- Role: Bendahara Majelis Taklim (Eksklusif kelola Kas Taklim + Jumat Berkah) -->
+      <template v-else-if="activeRoleId === 'bendahara_taklim'">
+        <div style="margin-bottom:14px">
+          <div class="pill-tabs" role="group">
+            <button type="button" data-v="ibu" :aria-pressed="taklimTab === 'kas'" @click="taklimTab = 'kas'">Kas Majelis Taklim</button>
+            <button type="button" data-v="ibu" :aria-pressed="taklimTab === 'jumat'" @click="taklimTab = 'jumat'">Jumat Berkah</button>
+          </div>
+        </div>
+        <TreasuryDashboard
+          v-if="taklimTab === 'kas'"
+          fund-scope="taklim"
+          :allow-fund-switch="false"
+        />
+        <TaklimJumatManager v-else />
+      </template>
 
       <!-- Role: Bagian Media & Dakwah -->
       <template v-else-if="activeRoleId === 'media'">
@@ -570,16 +659,71 @@ function copyCode(code) {
         </template>
       </template>
 
-      <!-- Role: Master (Super Admin — All Funds + Role & Access Code Manager) -->
+      <!-- Role: Master (Super Admin - All Funds + Moderasi Warga + Role & Access Code Manager) -->
       <template v-else-if="activeRoleId === 'master'">
         <div style="margin-bottom:14px">
-          <div class="pill-tabs" role="group">
-            <button type="button" :aria-pressed="masterTab === 'kas'" @click="masterTab = 'kas'">Semua Keuangan</button>
-            <button type="button" :aria-pressed="masterTab === 'roles'" @click="masterTab = 'roles'">Role & Kode Akses</button>
+          <div class="pill-tabs is-3" role="group">
+            <button type="button" :aria-pressed="masterTab === 'kas'" @click="masterTab = 'kas'">Keuangan</button>
+            <button type="button" :aria-pressed="masterTab === 'moderasi'" @click="masterTab = 'moderasi'">Moderasi</button>
+            <button type="button" :aria-pressed="masterTab === 'roles'" @click="masterTab = 'roles'">Role & Kode</button>
           </div>
         </div>
 
         <TreasuryDashboard v-if="masterTab === 'kas'" fund-scope="all" :allow-fund-switch="true" />
+
+        <template v-else-if="masterTab === 'moderasi'">
+          <div class="sec-head" style="margin-top:4px">
+            <h2>Verifikasi Kabar Warga</h2>
+            <span class="page-sub" style="margin-top:0">{{ store.announcements.filter((a) => a.status === 'pending').length }} menunggu</span>
+          </div>
+          <div class="list-card">
+            <div v-for="a in store.announcements" :key="a.id" class="role-mgmt-row">
+              <div class="role-mgmt-info">
+                <div class="perm-tags" style="margin-top:0;margin-bottom:4px">
+                  <span class="hc-badge" :class="ANNOUNCEMENT_CATS[a.category]?.badgeClass">{{ ANNOUNCEMENT_CATS[a.category]?.label }}</span>
+                  <span class="hc-badge" :class="a.status === 'approved' ? 'is-st-done' : 'is-st-progress'">
+                    {{ a.status === 'approved' ? 'Publik' : 'Menunggu' }}
+                  </span>
+                </div>
+                <b>{{ a.title }}</b>
+                <span>{{ a.description }}</span>
+              </div>
+              <button
+                v-if="a.status === 'pending'"
+                type="button"
+                class="ev-btn-edit"
+                style="min-height:44px;padding:0 12px"
+                @click="setAnnouncementStatus(a.id, 'approved')"
+              >
+                Setujui
+              </button>
+            </div>
+          </div>
+
+          <div class="sec-head">
+            <h2>Status Lapor Fasilitas (Marbot)</h2>
+          </div>
+          <div class="list-card">
+            <div v-for="r in store.facility_reports" :key="r.id" class="role-mgmt-row" style="flex-direction:column;align-items:stretch;gap:8px">
+              <div class="kabar-top">
+                <b>{{ FACILITY_LOCATIONS[r.location] || r.location }}</b>
+                <span class="hc-badge" :class="FACILITY_STATUS[r.status]?.badgeClass">{{ FACILITY_STATUS[r.status]?.label }}</span>
+              </div>
+              <span style="font-size:13px;color:var(--ink-2)">{{ r.note }}</span>
+              <div class="apple-segment">
+                <button
+                  v-for="(meta, stKey) in FACILITY_STATUS"
+                  :key="stKey"
+                  type="button"
+                  :aria-pressed="r.status === stKey"
+                  @click="updateFacilityStatus(r.id, stKey)"
+                >
+                  {{ meta.label }}
+                </button>
+              </div>
+            </div>
+          </div>
+        </template>
 
         <template v-else>
           <div class="action-pair" style="margin-top:0">
@@ -647,6 +791,7 @@ function copyCode(code) {
     </template>
 
     <!-- Master-Only Role Switcher Sheet -->
+    <Teleport to=".app">
     <div v-if="isMaster" class="scrim" :class="{ 'is-open': masterSwitchOpen }" :aria-hidden="!masterSwitchOpen" @click.self="masterSwitchOpen = false">
       <div v-if="masterSwitchOpen" class="sheet" role="dialog" aria-modal="true">
         <div class="sheet-handle" />
@@ -729,24 +874,24 @@ function copyCode(code) {
           </div>
 
           <div class="field">
-            <label>Judul agenda</label>
+            <label>Judul agenda<span class="req-star" aria-hidden="true">*</span></label>
             <input v-model="evModal.title" type="text" maxlength="60" placeholder="Contoh: Kajian Tafsir Juz Amma">
           </div>
 
           <div class="field">
-            <label>Pemateri atau penanggung jawab</label>
+            <label>Pemateri atau penanggung jawab<span class="req-star" aria-hidden="true">*</span></label>
             <input v-model="evModal.speaker" type="text" maxlength="44" placeholder="Ust. / Ustzh. ...">
           </div>
 
-          <AppleDateInput id="ev-dt" v-model="evModal.date" label="Tanggal pelaksanaan (ketik HH/BB/TTTT atau kalender)" :min="day(0)" />
+          <AppleDateInput id="ev-dt" v-model="evModal.date" label="Tanggal pelaksanaan (ketik HH/BB/TTTT atau kalender)" :min="day(0)" :required="true" />
 
           <div class="field">
-            <label>Waktu</label>
+            <label>Waktu<span class="req-star" aria-hidden="true">*</span></label>
             <input v-model="evModal.time" type="text" maxlength="24" placeholder="Ba’da Maghrib atau 09.00 WIB">
           </div>
 
           <div class="field">
-            <label>Lokasi</label>
+            <label>Lokasi<span class="req-star" aria-hidden="true">*</span></label>
             <input v-model="evModal.place" type="text" maxlength="40" placeholder="Ruang Utama">
           </div>
 
@@ -771,7 +916,7 @@ function copyCode(code) {
         </div>
         <form novalidate @submit.prevent="submitPost">
           <div class="field" style="margin-top:0">
-            <label>Judul artikel</label>
+            <label>Judul artikel<span class="req-star" aria-hidden="true">*</span></label>
             <input v-model="postModal.title" type="text" maxlength="80" placeholder="Judul tulisan">
           </div>
           <div class="field">
@@ -785,7 +930,7 @@ function copyCode(code) {
             <input v-model="postModal.author" type="text" maxlength="44">
           </div>
           <div class="field">
-            <label>Isi tulisan</label>
+            <label>Isi tulisan<span class="req-star" aria-hidden="true">*</span></label>
             <textarea v-model="postModal.body" style="min-height:150px" maxlength="2000" placeholder="Tulis renungan di sini..." />
           </div>
           <p class="err-msg" role="alert">{{ postModal.err }}</p>
@@ -804,11 +949,11 @@ function copyCode(code) {
         </div>
         <form novalidate @submit.prevent="submitRole">
           <div class="field" style="margin-top:0">
-            <label>Nama role</label>
+            <label>Nama role<span class="req-star" aria-hidden="true">*</span></label>
             <input v-model="roleModal.name" type="text" maxlength="40" placeholder="Contoh: Koordinator TPQ">
           </div>
           <div class="field">
-            <label>Kode Akses Unik</label>
+            <label>Kode Akses Unik<span class="req-star" aria-hidden="true">*</span></label>
             <input v-model="roleModal.code" type="text" maxlength="20" style="text-transform:uppercase;letter-spacing:0.06em;font-weight:600" placeholder="Contoh: TPQ-2026">
           </div>
           <div class="field">
@@ -839,15 +984,15 @@ function copyCode(code) {
         </div>
         <form novalidate @submit.prevent="submitStaff">
           <div class="field" style="margin-top:0">
-            <label>Nama pengurus</label>
+            <label>Nama pengurus<span class="req-star" aria-hidden="true">*</span></label>
             <input v-model="staffModal.name" type="text" maxlength="44" placeholder="Contoh: Bpk. Rahmat Hidayat">
           </div>
           <div class="field">
-            <label>Email atau nomor WhatsApp</label>
+            <label>Email atau nomor WhatsApp<span class="req-star" aria-hidden="true">*</span></label>
             <input v-model="staffModal.contact" type="text" maxlength="44" placeholder="0812xxxxxxxx">
           </div>
           <div class="field">
-            <label>Tetapkan role</label>
+            <label>Tetapkan role<span class="req-star" aria-hidden="true">*</span></label>
             <div class="apple-option-grid">
               <button
                 v-for="r in store.roles"
@@ -866,5 +1011,6 @@ function copyCode(code) {
         </form>
       </div>
     </div>
+    </Teleport>
   </div>
 </template>

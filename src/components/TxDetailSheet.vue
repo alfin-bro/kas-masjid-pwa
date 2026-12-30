@@ -23,6 +23,7 @@ function onVoid() {
 </script>
 
 <template>
+  <Teleport to=".app">
   <div class="scrim" :class="{ 'is-open': !!tx }" :aria-hidden="!tx" @click.self="emit('close')">
     <div v-if="tx" class="sheet" role="dialog" aria-modal="true" aria-label="Rincian transaksi">
       <div class="sheet-handle" />
@@ -46,7 +47,15 @@ function onVoid() {
           <template v-if="tx.type === 'in'">
             <dt>Donatur</dt><dd>{{ tx.donor || 'Hamba Allah' }}</dd>
           </template>
+          <template v-if="tx.proof_via === 'wa' && !tx.proof_url">
+            <dt>Bukti transfer</dt><dd>Dikonfirmasi via WhatsApp</dd>
+          </template>
         </dl>
+
+        <div v-if="tx.proof_url" class="tx-proof-box">
+          <p class="tx-proof-label">Bukti transaksi / struk</p>
+          <img :src="tx.proof_url" alt="Bukti transaksi">
+        </div>
       </section>
 
       <button v-if="canVoid && !tx.void" type="button" class="btn btn-danger-ghost" style="margin-top:12px" @click="onVoid">
@@ -54,4 +63,5 @@ function onVoid() {
       </button>
     </div>
   </div>
+  </Teleport>
 </template>

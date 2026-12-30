@@ -8,16 +8,16 @@ const route = useRoute();
 const router = useRouter();
 
 const fifthItem = computed(() => {
-  if (store.session.type === 'pengurus') return { id: 'akun', to: '/akun', icon: 'layout-grid', label: 'Dasbor' };
   if (store.session.type === 'jamaah') return { id: 'akun', to: '/akun', icon: 'user', label: 'Profil' };
+  if (store.session.type === 'pengurus') return { id: 'akun', to: '/akun', icon: 'layout-grid', label: 'Dasbor' };
   return { id: 'akun', to: '/akun', icon: 'user', label: 'Akun' };
 });
 
 const items = computed(() => [
   { id: 'home', to: '/', icon: 'house', label: 'Beranda' },
   { id: 'kas', to: '/kas', icon: 'wallet', label: 'Kas' },
+  { id: 'kabar', to: '/kabar', icon: 'megaphone', label: 'Kabar' },
   { id: 'kegiatan', to: '/kegiatan', icon: 'calendar-days', label: 'Kegiatan' },
-  { id: 'masjid', to: '/masjid', icon: 'compass', label: 'Masjid' },
   fifthItem.value
 ]);
 

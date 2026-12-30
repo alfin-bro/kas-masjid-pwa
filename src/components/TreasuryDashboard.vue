@@ -4,12 +4,14 @@ import {
   store, FUND, FUND_SHORT, CAT, TARGET,
   liveTx, balance, sum30, sortedTx,
   buildMaklumatText, buildTaklimReportText,
+  verifyPendingTransfer, rejectPendingTransfer,
   saveStore, showToast
 } from '../stores/appStore';
 import {
   rp, rpCompact, fmt, fmtUpdated, day, pad2,
   getCycleFriday, getWeekRangeFromFriday, getMonthLabel, shiftYm
 } from '../utils/format';
+import { compressImageFile } from '../utils/imageCompress';
 import { ic } from '../data/icons';
 import AppleDateInput from './AppleDateInput.vue';
 import MonthYearJumpSheet from './MonthYearJumpSheet.vue';
@@ -33,10 +35,17 @@ const jumpOpen = ref(false);
 const selectedTx = ref(null);
 
 // Modals
-const txModal = ref({ open: false, type: 'in', amount: '', fund: 'ops', cat: '', met: 'Tunai', title: '', donor: '', date: day(0), err: '' });
+const txModal = ref({ open: false, type: 'in', amount: '', fund: 'ops', cat: '', met: 'Tunai', title: '', donor: '', date: day(0), proof_url: '', proofMeta: '', compressing: false, err: '' });
 const exportModal = ref({ open: false, kind: 'maklumat', fund: 'ops', weekOffset: 0, month: dashMonth.value, signer: '', text: '' });
+const zoomProofUrl = ref('');
 
 const activeFund = computed(() => (props.allowFundSwitch ? histFund.value : props.fundScope));
+const pendingTransfers = computed(() =>
+  (store.pending_transfers || []).filter((p) => {
+    if (p.status !== 'pending') return false;
+    return activeFund.value === 'all' || p.fund === activeFund.value;
+  })
+);
 const isAll = computed(() => activeFund.value === 'all');
 const opsBal = computed(() => balance('ops'));
 const bangunBal = computed(() => balance('bangun'));
@@ -163,8 +172,26 @@ function openTx(type) {
   const f = isAll.value ? 'ops' : activeFund.value;
   txModal.value = {
     open: true, type, amount: '', fund: f,
-    cat: CAT[type][0], met: 'Tunai', title: '', donor: '', date: day(0), err: ''
+    cat: CAT[type][0], met: 'Tunai', title: '', donor: '', date: day(0),
+    proof_url: '', proofMeta: '', compressing: false, err: ''
   };
+}
+
+async function onTxProofChange(e) {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  txModal.value.compressing = true;
+  txModal.value.err = '';
+  try {
+    const res = await compressImageFile(file, 800, 0.78);
+    txModal.value.proof_url = res.dataUrl;
+    txModal.value.proofMeta = `Bukti dilampirkan (${res.width}x${res.height} px, ${res.sizeKb} KB)`;
+    showToast('Foto bukti / nota siap disimpan');
+  } catch (ex) {
+    txModal.value.err = ex?.message || 'Gagal membaca gambar.';
+  } finally {
+    txModal.value.compressing = false;
+  }
 }
 
 function onAmountInput(e) {
@@ -183,7 +210,9 @@ function submitTx() {
     id: Date.now(), date: m.date, fund: m.fund, type: m.type, cat: m.cat,
     title: m.title.trim() || m.cat, amount: n,
     donor: m.type === 'in' ? (m.donor.trim() || 'Hamba Allah') : '',
-    method: m.met, void: false
+    method: m.met,
+    proof_url: m.proof_url || '',
+    void: false
   });
   store.lastUpdated = Date.now();
   saveStore();
@@ -220,7 +249,7 @@ function openExport() {
 function copyExport() {
   const txt = exportModal.value.text;
   if (navigator.clipboard?.writeText) navigator.clipboard.writeText(txt).catch(() => {});
-  showToast(exportModal.value.kind === 'taklim' ? 'Laporan Keuangan disalin' : 'Maklumat Jum’at disalin — siap tempel ke WhatsApp');
+  showToast(exportModal.value.kind === 'taklim' ? 'Laporan Keuangan disalin' : 'Maklumat Jum’at disalin, siap tempel ke WhatsApp');
 }
 
 function openWaExport() {
@@ -289,6 +318,49 @@ function openWaExport() {
       <span v-html="ic(activeFund === 'taklim' ? 'file-text' : 'share')" />
       {{ activeFund === 'taklim' ? 'Laporan Keuangan Majelis Taklim' : 'Export Maklumat Jum’at (WhatsApp)' }}
     </button>
+
+    <!-- Antrean Verifikasi Transfer Masuk (Lengkap dengan Foto Bukti / Status WA) -->
+    <template v-if="pendingTransfers.length">
+      <div class="sec-head">
+        <h2>Verifikasi transfer masuk</h2>
+        <span class="hc-badge is-st-progress">{{ pendingTransfers.length }} menunggu</span>
+      </div>
+      <div class="kabar-stack" style="margin-top:8px">
+        <article v-for="pt in pendingTransfers" :key="pt.id" class="verify-card">
+          <div class="verify-top">
+            <div>
+              <span class="hc-badge is-loc-pill">{{ FUND_SHORT[pt.fund] }} · {{ pt.method }}</span>
+              <p class="verify-amt c-in">+{{ rp(pt.amount) }}</p>
+              <b class="verify-donor">{{ pt.donor_name }}</b>
+              <p class="verify-note">{{ pt.note }} · {{ fmt(pt.created_at, { day: 'numeric', month: 'short' }) }}</p>
+            </div>
+            <button
+              v-if="pt.proof_url"
+              type="button"
+              class="verify-thumb"
+              aria-label="Perbesar bukti transfer"
+              @click="zoomProofUrl = pt.proof_url"
+            >
+              <img :src="pt.proof_url" alt="Bukti transfer">
+              <span>Lihat bukti</span>
+            </button>
+            <div v-else class="verify-wa-pill">
+              <span v-html="ic('message-circle')" />
+              <span>Bukti via WA</span>
+            </div>
+          </div>
+
+          <div class="action-pair" style="margin-top:12px;grid-template-columns:1.55fr 1fr">
+            <button type="button" class="btn btn-primary" style="min-height:44px;padding:0 12px;font-size:13.5px" @click="verifyPendingTransfer(pt.id)">
+              <span v-html="ic('check')" />Terima & Masuk Kas
+            </button>
+            <button type="button" class="btn btn-danger-ghost" style="min-height:44px;padding:0 12px;font-size:13.5px" @click="rejectPendingTransfer(pt.id)">
+              Tolak
+            </button>
+          </div>
+        </article>
+      </div>
+    </template>
 
     <!-- Period Controls -->
     <div style="margin-top:16px">
@@ -416,17 +488,18 @@ function openWaExport() {
     </div>
 
     <!-- Bottom Sheet: Catat Transaksi -->
+    <Teleport to=".app">
     <div class="scrim" :class="{ 'is-open': txModal.open }" :aria-hidden="!txModal.open" @click.self="txModal.open = false">
       <div v-if="txModal.open" class="sheet" role="dialog" aria-modal="true">
         <div class="sheet-handle" />
         <div class="sheet-head">
           <h2>{{ txModal.type === 'in' ? 'Catat pemasukan / infaq' : 'Catat pengeluaran' }}</h2>
-          <button type="button" class="btn-close" @click="txModal.open = false" v-html="ic('x')" />
+          <button type="button" class="btn-close" aria-label="Tutup" @click="txModal.open = false" v-html="ic('x')" />
         </div>
 
         <form novalidate @submit.prevent="submitTx">
           <div class="field" style="margin-top:0">
-            <label for="amount">Nominal</label>
+            <label for="amount">Nominal<span class="req-star" aria-hidden="true">*</span></label>
             <div class="amount-wrap">
               <span class="amount-prefix">Rp</span>
               <input
@@ -456,7 +529,7 @@ function openWaExport() {
           </div>
 
           <div class="field">
-            <label>Kategori</label>
+            <label>Kategori<span class="req-star" aria-hidden="true">*</span></label>
             <div class="apple-option-grid">
               <button
                 v-for="c in CAT[txModal.type]"
@@ -489,10 +562,26 @@ function openWaExport() {
             <input id="f-donor" v-model="txModal.donor" type="text" maxlength="40" placeholder="Hamba Allah">
           </div>
 
-          <AppleDateInput id="tx-dt" v-model="txModal.date" label="Tanggal transaksi (ketik HH/BB/TTTT atau kalender)" :max="day(0)" />
+          <AppleDateInput id="tx-dt" v-model="txModal.date" label="Tanggal transaksi (ketik HH/BB/TTTT atau kalender)" :max="day(0)" :required="true" />
+
+          <div class="field">
+            <label>Foto bukti transfer / nota / struk (opsional)</label>
+            <label class="camera-upload-box">
+              <input type="file" accept="image/*" hidden @change="onTxProofChange">
+              <span v-html="ic('upload')" />
+              <span>{{ txModal.compressing ? 'Memproses gambar...' : (txModal.proof_url ? 'Ganti foto bukti' : 'Upload Foto Bukti / Nota') }}</span>
+            </label>
+            <div v-if="txModal.proof_url" class="compressed-preview">
+              <img :src="txModal.proof_url" alt="Pratinjau bukti transaksi">
+              <div class="compressed-meta">
+                <span>{{ txModal.proofMeta }}</span>
+                <button type="button" class="text-link" @click="txModal.proof_url = ''; txModal.proofMeta = ''">Hapus</button>
+              </div>
+            </div>
+          </div>
 
           <p class="err-msg" role="alert">{{ txModal.err }}</p>
-          <button type="submit" class="btn" :class="txModal.type === 'in' ? 'btn-primary' : 'btn-out'">
+          <button type="submit" class="btn" :class="txModal.type === 'in' ? 'btn-primary' : 'btn-out'" :disabled="txModal.compressing">
             Simpan {{ txModal.type === 'in' ? 'pemasukan' : 'pengeluaran' }}
           </button>
         </form>
@@ -505,7 +594,7 @@ function openWaExport() {
         <div class="sheet-handle" />
         <div class="sheet-head">
           <h2>{{ exportModal.kind === 'taklim' ? 'Laporan Keuangan Majelis Taklim' : 'Export Maklumat Jum’at' }}</h2>
-          <button type="button" class="btn-close" @click="exportModal.open = false" v-html="ic('x')" />
+          <button type="button" class="btn-close" aria-label="Tutup" @click="exportModal.open = false" v-html="ic('x')" />
         </div>
 
         <div v-if="exportModal.kind === 'maklumat' && allowFundSwitch" class="field" style="margin-top:0">
@@ -575,5 +664,19 @@ function openWaExport() {
       @reset="jump.mode = 'period'; jumpOpen = false"
     />
     <TxDetailSheet :tx="selectedTx" :can-void="true" @close="selectedTx = null" />
+
+    <!-- Zoom Preview Bukti Transfer -->
+    <div class="scrim" :class="{ 'is-open': !!zoomProofUrl }" :aria-hidden="!zoomProofUrl" @click.self="zoomProofUrl = ''">
+      <div v-if="zoomProofUrl" class="sheet" role="dialog" aria-modal="true" aria-label="Bukti Transfer">
+        <div class="sheet-handle" />
+        <div class="sheet-head">
+          <h2>Bukti Transfer</h2>
+          <button type="button" class="btn-close" aria-label="Tutup" @click="zoomProofUrl = ''" v-html="ic('x')" />
+        </div>
+        <img :src="zoomProofUrl" alt="Bukti transfer ukuran penuh" class="proof-full-img">
+        <button type="button" class="btn btn-primary touch-cta" style="margin-top:14px" @click="zoomProofUrl = ''">Tutup</button>
+      </div>
+    </div>
+    </Teleport>
   </div>
 </template>

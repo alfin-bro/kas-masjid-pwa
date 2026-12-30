@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch } from 'vue';
+import { ref, computed, watch, nextTick } from 'vue';
 import { isoToDisplay, displayToIso, day, at, pad2 } from '../utils/format';
 import { ic } from '../data/icons';
 
@@ -8,15 +8,24 @@ const props = defineProps({
   label: { type: String, default: 'Tanggal' },
   min: { type: String, default: '' },
   max: { type: String, default: '' },
-  id: { type: String, default: 'date-field' }
+  id: { type: String, default: 'date-field' },
+  required: { type: Boolean, default: false }
 });
 const emit = defineEmits(['update:modelValue']);
 
 const textVal = ref(isoToDisplay(props.modelValue));
 const open = ref(false);
+const calRef = ref(null);
 const initD = at(props.modelValue || day(0));
 const viewYear = ref(initD.getFullYear());
 const viewMonth = ref(initD.getMonth());
+
+function toggleCal() {
+  open.value = !open.value;
+  if (open.value) {
+    nextTick(() => calRef.value?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
+  }
+}
 
 watch(() => props.modelValue, (val) => {
   if (val && displayToIso(textVal.value) !== val) {
@@ -80,7 +89,7 @@ function pick(isoStr) {
 
 <template>
   <div class="field">
-    <label :for="id">{{ label }}</label>
+    <label :for="id">{{ label }}<span v-if="required" class="req-star" aria-hidden="true">*</span></label>
     <div class="date-combo">
       <input
         :id="id"
@@ -92,9 +101,9 @@ function pick(isoStr) {
         autocomplete="off"
         @input="onManualInput"
       >
-      <button type="button" class="date-cal-btn" aria-label="Buka kalender" @click="open = !open" v-html="ic('calendar-days')" />
+      <button type="button" class="date-cal-btn" aria-label="Buka kalender" @click="toggleCal" v-html="ic('calendar-days')" />
     </div>
-    <div v-if="open" class="apple-cal">
+    <div v-if="open" ref="calRef" class="apple-cal">
       <div class="cal-head">
         <span class="cal-month">{{ monthTitle }}</span>
         <div class="cal-nav">

@@ -1,13 +1,22 @@
 <script setup>
-import { onMounted, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { computed, onMounted, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import BottomNav from './components/BottomNav.vue';
 import InfaqSheet from './components/InfaqSheet.vue';
-import { store, ui, detectGpsLocation, saveStore, showToast } from './stores/appStore';
+import DoaInfaqModal from './components/DoaInfaqModal.vue';
+import { store, ui, detectGpsLocation, saveStore, exitJamaahPreview, showToast } from './stores/appStore';
 import { CITY } from './utils/format';
 import { ic } from './data/icons';
 
 const route = useRoute();
+const router = useRouter();
+
+const isPengurusFocused = computed(() => store.session.type === 'pengurus' && !store.session.previewAsJamaah);
+const isPengurusPreviewing = computed(() => store.session.type === 'pengurus' && store.session.previewAsJamaah && !route.meta.standalone);
+const hideBottomNav = computed(() => Boolean(route.meta.standalone || isPengurusFocused.value));
+const showStickyLayanan = computed(() =>
+  !hideBottomNav.value && ['/', '/kegiatan'].includes(route.path)
+);
 
 onMounted(() => {
   if (store.locMode === 'auto') detectGpsLocation(true);
@@ -31,12 +40,23 @@ function pickCity(city) {
   saveStore();
   showToast(`Jadwal sholat: ${city}`);
 }
+
+function backToPengurusDashboard() {
+  exitJamaahPreview();
+  router.push('/akun');
+}
 </script>
 
 <template>
   <div class="device-stage">
     <div class="app">
-      <main tabindex="-1" :class="{ 'is-standalone': route.meta.standalone }">
+      <!-- Sticky Top Preview Bar when Pengurus is inspecting live Jamaah UI -->
+      <div v-if="isPengurusPreviewing" class="preview-mode-bar" role="status">
+        <span>Mode Pratinjau Jamaah</span>
+        <button type="button" @click="backToPengurusDashboard">Kembali ke Dasbor</button>
+      </div>
+
+      <main tabindex="-1" :class="{ 'is-standalone': hideBottomNav, 'has-global-fab': showStickyLayanan }">
         <router-view v-slot="{ Component, route: r }">
           <transition :name="r.meta.isSub ? 'slide-sub' : 'fade-tab'" mode="out-in">
             <component :is="Component" :key="r.path" />
@@ -44,7 +64,19 @@ function pickCity(city) {
         </router-view>
       </main>
 
-      <BottomNav v-if="!route.meta.standalone" />
+      <!-- Sticky Floating Button: Layanan (Lapor Fasilitas Marbot) -->
+      <button
+        v-if="showStickyLayanan"
+        type="button"
+        class="floating-layanan-btn"
+        aria-label="Buka Layanan Lapor Fasilitas"
+        @click="router.push('/layanan')"
+      >
+        <span v-html="ic('wrench')" />
+        <span>Layanan</span>
+      </button>
+
+      <BottomNav v-if="!hideBottomNav" />
 
       <!-- Apple Frosted Location Popover -->
       <div v-if="ui.cityPopover" class="popover-backdrop" @click.self="ui.cityPopover = false">
@@ -78,6 +110,9 @@ function pickCity(city) {
 
       <!-- Global Infaq QRIS & Bank Transfer Sheet -->
       <InfaqSheet />
+
+      <!-- Global Blessing / Doa Modal after Successful Infaq -->
+      <DoaInfaqModal />
 
       <!-- Toast -->
       <div v-if="ui.toast" class="toast" role="status" aria-live="polite">{{ ui.toast }}</div>

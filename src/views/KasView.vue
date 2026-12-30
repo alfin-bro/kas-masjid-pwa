@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { store, FUND_SHORT, TARGET, balance, sum30, sortedTx, openInfaq, showToast } from '../stores/appStore';
 import { rp, fmt, fmtUpdated, getMonthLabel, pad2 } from '../utils/format';
 import { ic } from '../data/icons';
@@ -7,11 +7,16 @@ import MonthYearJumpSheet from '../components/MonthYearJumpSheet.vue';
 import TxDetailSheet from '../components/TxDetailSheet.vue';
 
 const now = new Date();
+const curYm = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}`;
+const INITIAL_VISIBLE_ROWS = 6;
+
 const fund = ref('ops');
 const flt = ref('all');
-const jump = ref({ mode: 'all', month: `${now.getFullYear()}-${pad2(now.getMonth() + 1)}`, year: now.getFullYear() });
+const jump = ref({ mode: 'all', month: curYm, year: now.getFullYear() });
 const jumpOpen = ref(false);
 const selectedTx = ref(null);
+const expandedMonths = ref(new Set([curYm]));
+const showAllMonths = ref(new Set());
 
 const curBal = computed(() => balance(fund.value));
 const in30 = computed(() => sum30(fund.value, 'in'));
@@ -25,7 +30,7 @@ const jumpLabel = computed(() => {
   return 'Lompat bln/thn';
 });
 
-const grouped = computed(() => {
+const groupedMonths = computed(() => {
   const arr = sortedTx(store.tx.filter((t) => {
     if (t.fund !== fund.value) return false;
     if (flt.value !== 'all' && t.type !== flt.value) return false;
@@ -33,21 +38,66 @@ const grouped = computed(() => {
     if (jump.value.mode === 'year') return t.date.startsWith(String(jump.value.year));
     return true;
   }));
-  const map = {};
-  arr.forEach((t) => { (map[t.date] ??= []).push(t); });
-  return Object.entries(map);
+
+  const map = new Map();
+  for (const t of arr) {
+    const ym = t.date.slice(0, 7);
+    if (!map.has(ym)) {
+      map.set(ym, { ym, label: getMonthLabel(ym, false), rows: [], totalIn: 0, totalOut: 0 });
+    }
+    const bucket = map.get(ym);
+    bucket.rows.push(t);
+    if (!t.void) {
+      if (t.type === 'in') bucket.totalIn += t.amount;
+      else bucket.totalOut += t.amount;
+    }
+  }
+  return Array.from(map.values());
 });
+
+// Saat ganti kas atau filter, buka hanya bulan terbaru agar scroll tetap ringkas
+watch([fund, flt, () => jump.value.mode, () => jump.value.month], () => {
+  const firstYm = groupedMonths.value[0]?.ym;
+  expandedMonths.value = firstYm ? new Set([firstYm]) : new Set();
+  showAllMonths.value = new Set();
+}, { immediate: true });
+
+function isMonthOpen(ym) {
+  return expandedMonths.value.has(ym);
+}
+
+function toggleMonth(ym) {
+  const next = new Set(expandedMonths.value);
+  if (next.has(ym)) next.delete(ym);
+  else next.add(ym);
+  expandedMonths.value = next;
+}
+
+function visibleRowsFor(group) {
+  if (showAllMonths.value.has(group.ym)) return group.rows;
+  return group.rows.slice(0, INITIAL_VISIBLE_ROWS);
+}
+
+function toggleShowAll(ym) {
+  const next = new Set(showAllMonths.value);
+  if (next.has(ym)) next.delete(ym);
+  else next.add(ym);
+  showAllMonths.value = next;
+}
 
 function onPickMonth(ym) {
   jump.value = { mode: 'month', month: ym, year: Number(ym.slice(0, 4)) };
+  expandedMonths.value = new Set([ym]);
   jumpOpen.value = false;
   showToast(`Menampilkan mutasi ${getMonthLabel(ym, false)}`);
 }
+
 function onPickYear(y) {
   jump.value = { ...jump.value, mode: 'year', year: y };
   jumpOpen.value = false;
   showToast(`Menampilkan mutasi Tahun ${y}`);
 }
+
 function onResetJump() {
   jump.value.mode = 'all';
   jumpOpen.value = false;
@@ -58,7 +108,7 @@ function onResetJump() {
   <div>
     <header>
       <h1 class="page-title">Transparansi Kas</h1>
-      <p class="page-sub">Catatan pemasukan dan pengeluaran terbuka</p>
+      <p class="page-sub">Catatan pemasukan dan pengeluaran dikelompokkan per bulan</p>
     </header>
 
     <div style="margin-top:16px">
@@ -106,7 +156,7 @@ function onResetJump() {
     </section>
 
     <div class="jump-row">
-      <span class="page-sub" style="margin-top:0;font-weight:600;color:var(--ink-2)">Riwayat mutasi</span>
+      <span class="page-sub" style="margin-top:0;font-weight:600;color:var(--ink-2)">Riwayat per bulan</span>
       <button type="button" class="jump-pill" :class="{ 'is-filtered': jump.mode !== 'all' }" @click="jumpOpen = true">
         <span v-html="ic('calendar-days')" />
         <span>{{ jumpLabel }}</span>
@@ -120,25 +170,69 @@ function onResetJump() {
       <button type="button" :aria-pressed="flt === 'out'" @click="flt = 'out'">Pengeluaran</button>
     </div>
 
-    <template v-if="grouped.length">
-      <div v-for="[date, rows] in grouped" :key="date">
-        <p class="day-label">{{ fmt(date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) }}</p>
-        <div class="list-card">
-          <button v-for="t in rows" :key="t.id" type="button" class="tx-row" :class="{ 'is-void': t.void }" @click="selectedTx = t">
-            <span class="tx-icon" :class="t.type" v-html="ic(t.type === 'in' ? 'arrow-down-left' : 'arrow-up-right')" />
-            <span class="tx-info">
-              <span class="tx-title">{{ t.title }}</span>
-              <span class="tx-meta">{{ fmt(t.date, { day: 'numeric', month: 'short' }) }} · {{ t.void ? 'Dibatalkan' : (t.type === 'in' && t.donor ? t.donor : t.cat) }}</span>
-            </span>
-            <span class="tx-right">
-              <span class="tx-amt" :class="t.type">{{ t.type === 'in' ? '+' : '−' }}{{ rp(t.amount) }}</span>
-            </span>
+    <div v-if="groupedMonths.length" class="month-accordion-list">
+      <section v-for="(group, idx) in groupedMonths" :key="group.ym" class="month-group-card">
+        <button
+          type="button"
+          class="month-group-head"
+          :aria-expanded="isMonthOpen(group.ym)"
+          @click="toggleMonth(group.ym)"
+        >
+          <div class="month-group-title">
+            <b>{{ group.label }}</b>
+            <span v-if="idx === 0 && group.ym === curYm" class="badge is-bapak">Bulan ini</span>
+          </div>
+          <div class="month-group-right">
+            <span class="month-group-count">{{ group.rows.length }} transaksi</span>
+            <span class="month-group-chev" :class="{ 'is-open': isMonthOpen(group.ym) }" v-html="ic('chevron-down')" />
+          </div>
+        </button>
+
+        <div v-if="isMonthOpen(group.ym)" class="month-group-body">
+          <div class="month-summary-bar">
+            <span class="c-in">Masuk +{{ rp(group.totalIn) }}</span>
+            <span class="c-out">Keluar −{{ rp(group.totalOut) }}</span>
+          </div>
+
+          <div class="month-tx-list">
+            <button
+              v-for="t in visibleRowsFor(group)"
+              :key="t.id"
+              type="button"
+              class="tx-row"
+              :class="{ 'is-void': t.void }"
+              @click="selectedTx = t"
+            >
+              <span class="tx-icon" :class="t.type" v-html="ic(t.type === 'in' ? 'arrow-down-left' : 'arrow-up-right')" />
+              <span class="tx-info">
+                <span class="tx-title">{{ t.title }}</span>
+                <span class="tx-meta">{{ fmt(t.date, { day: 'numeric', month: 'short' }) }} · {{ t.void ? 'Dibatalkan' : (t.type === 'in' && t.donor ? t.donor : t.cat) }}</span>
+              </span>
+              <span class="tx-right">
+                <span class="tx-amt" :class="t.type">{{ t.type === 'in' ? '+' : '−' }}{{ rp(t.amount) }}</span>
+              </span>
+            </button>
+          </div>
+
+          <button
+            v-if="group.rows.length > INITIAL_VISIBLE_ROWS"
+            type="button"
+            class="month-more-btn"
+            @click="toggleShowAll(group.ym)"
+          >
+            {{ showAllMonths.has(group.ym) ? 'Ringkas daftar bulan ini' : `Lihat semua (${group.rows.length} transaksi)` }}
           </button>
         </div>
-      </div>
-    </template>
-    <div v-else class="list-card" style="margin-top:14px">
-      <p class="empty-state">Belum ada catatan transaksi pada periode ini</p>
+      </section>
+    </div>
+
+    <div v-else class="state-card" style="margin-top:14px">
+      <span class="state-ic" v-html="ic('wallet')" />
+      <b>Belum ada transaksi</b>
+      <p>Tidak ditemukan catatan mutasi untuk filter dan periode yang dipilih.</p>
+      <button v-if="jump.mode !== 'all' || flt !== 'all'" type="button" class="btn btn-ghost" @click="onResetJump(); flt = 'all'">
+        Tampilkan semua periode
+      </button>
     </div>
 
     <MonthYearJumpSheet

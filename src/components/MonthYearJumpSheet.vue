@@ -26,6 +26,7 @@ const years = computed(() => {
 </script>
 
 <template>
+  <Teleport to=".app">
   <div class="scrim" :class="{ 'is-open': open }" :aria-hidden="!open" @click.self="emit('close')">
     <div class="sheet" role="dialog" aria-modal="true" aria-label="Lompat ke Bulan / Tahun">
       <div class="sheet-handle" />
@@ -78,4 +79,5 @@ const years = computed(() => {
       </button>
     </div>
   </div>
+  </Teleport>
 </template>
