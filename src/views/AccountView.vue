@@ -2,7 +2,7 @@
 import { ref, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import {
-  store, GRP, EV_KINDS, POSTER_PRESETS, DAILY_CHECKS,
+  store, GRP, EV_KINDS, POSTER_PRESETS, DAILY_CHECKS, STAFF_POSITION_PRESETS,
   ANNOUNCEMENT_CATS, FACILITY_LOCATIONS, FACILITY_STATUS,
   upcomingEv, getRoleObj, isMasterSession, effectiveRoleId, formatSalutation, defaultEventPoster, getEventPoster,
   loginAsJamaah, loginAsPengurus, enterJamaahPreview, masterSwitchRole, logoutToGuest,
@@ -46,7 +46,7 @@ function switchToJamaahView() {
 const evModal = ref({ open: false, id: 0, group: 'bapak', kind: 'Kajian', title: '', speaker: '', date: day(1), time: '', place: '', desc: '', poster: '', err: '' });
 const postModal = ref({ open: false, id: 0, title: '', tag: 'Mutiara Hati', author: 'Bidang Media & Dakwah', body: '', err: '' });
 const roleModal = ref({ open: false, id: '', name: '', code: '', desc: '', perms: ['kegiatan'], err: '' });
-const staffModal = ref({ open: false, name: '', contact: '', roleId: 'bendahara_ops', err: '' });
+const staffModal = ref({ open: false, id: 0, name: '', gender: 'pria', position: '', contact: '', hasDashboardAccess: false, roleId: 'bendahara_ops', err: '' });
 
 const activeRoleId = computed(() => effectiveRoleId());
 const activeRoleObj = computed(() => getRoleObj(activeRoleId.value));
@@ -297,17 +297,46 @@ function deleteRole(r) {
   });
 }
 
-function openStaffModal() {
-  staffModal.value = { open: true, name: '', contact: '', roleId: store.roles[0]?.id || 'bendahara_ops', err: '' };
+function openStaffModal(existing = null) {
+  staffModal.value = {
+    open: true,
+    id: existing?.id || 0,
+    name: existing?.name || '',
+    gender: existing?.gender || 'pria',
+    position: existing?.position || '',
+    contact: existing?.contact || '',
+    hasDashboardAccess: existing ? Boolean(existing.hasDashboardAccess && existing.roleId) : false,
+    roleId: existing?.roleId || store.roles[0]?.id || 'bendahara_ops',
+    err: ''
+  };
 }
 
 function submitStaff() {
   const m = staffModal.value;
-  if (!m.name.trim() || !m.contact.trim()) { m.err = 'Nama dan kontak wajib diisi'; return; }
-  store.staff.push({ id: Date.now(), name: m.name.trim(), contact: m.contact.trim(), roleId: m.roleId });
+  if (!m.name.trim()) { m.err = 'Nama pengurus wajib diisi'; return; }
+  if (!m.position.trim()) { m.err = 'Jabatan / bidang tugas wajib diisi'; return; }
+  if (m.hasDashboardAccess && !m.roleId) { m.err = 'Pilih role akses dasbor'; return; }
+
+  const payload = {
+    id: m.id || Date.now(),
+    name: m.name.trim(),
+    gender: m.gender || 'pria',
+    position: m.position.trim(),
+    contact: m.contact.trim(),
+    hasDashboardAccess: Boolean(m.hasDashboardAccess),
+    roleId: m.hasDashboardAccess ? m.roleId : null
+  };
+
+  const idx = store.staff.findIndex((s) => s.id === payload.id);
+  if (idx >= 0) {
+    store.staff[idx] = payload;
+    showToast(`Data "${payload.name}" diperbarui`);
+  } else {
+    store.staff.push(payload);
+    showToast(`Pengurus "${payload.name}" ditambahkan`);
+  }
   saveStore();
   m.open = false;
-  showToast(`Pengurus "${m.name}" ditambahkan`);
 }
 
 function deleteStaff(st) {
@@ -833,10 +862,21 @@ function copyCode(code) {
           <div class="list-card">
             <div v-for="st in store.staff" :key="st.id" class="role-mgmt-row">
               <div class="role-mgmt-info">
-                <b>{{ st.name }}</b>
-                <span>{{ st.contact }} · {{ getRoleObj(st.roleId)?.name || st.roleId }}</span>
+                <b>{{ formatSalutation(st.name, st.gender) }}</b>
+                <span>{{ st.position || getRoleObj(st.roleId)?.name || 'Pengurus DKM' }}{{ st.contact ? ` · ${st.contact}` : '' }}</span>
+                <div>
+                  <span v-if="st.hasDashboardAccess && st.roleId" class="staff-access-pill is-dash">
+                    Dasbor: {{ getRoleObj(st.roleId)?.name || st.roleId }}
+                  </span>
+                  <span v-else class="staff-access-pill">
+                    Struktural / Non-Dasbor
+                  </span>
+                </div>
               </div>
-              <button type="button" class="ev-btn-del" @click="deleteStaff(st)">Hapus</button>
+              <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end;flex-shrink:0">
+                <button type="button" class="ev-btn-edit" @click="openStaffModal(st)">Ubah</button>
+                <button type="button" class="ev-btn-del" @click="deleteStaff(st)">Hapus</button>
+              </div>
             </div>
           </div>
         </template>
@@ -1044,25 +1084,56 @@ function copyCode(code) {
       </div>
     </div>
 
-    <!-- Sheet: Master Add Staff -->
+    <!-- Sheet: Master Add / Edit Staff (Dashboard OR Non-Dashboard Structural Staff) -->
     <div class="scrim" :class="{ 'is-open': staffModal.open }" :aria-hidden="!staffModal.open" @click.self="staffModal.open = false">
       <div v-if="staffModal.open" class="sheet" role="dialog" aria-modal="true">
         <div class="sheet-handle" />
         <div class="sheet-head">
-          <h2>Tambah Pengurus DKM</h2>
+          <h2>{{ staffModal.id ? 'Ubah Pengurus DKM' : 'Tambah Pengurus DKM' }}</h2>
           <button type="button" class="btn-close" @click="staffModal.open = false" v-html="ic('x')" />
         </div>
         <form novalidate @submit.prevent="submitStaff">
           <div class="field" style="margin-top:0">
-            <label>Nama pengurus<span class="req-star" aria-hidden="true">*</span></label>
-            <input v-model="staffModal.name" type="text" maxlength="44" placeholder="Contoh: Bpk. Rahmat Hidayat">
+            <label for="st-name">Nama pengurus<span class="req-star" aria-hidden="true">*</span></label>
+            <input id="st-name" v-model="staffModal.name" type="text" maxlength="44" placeholder="Contoh: Rahmat Hidayat">
           </div>
+
           <div class="field">
-            <label>Email atau nomor WhatsApp<span class="req-star" aria-hidden="true">*</span></label>
-            <input v-model="staffModal.contact" type="text" maxlength="44" placeholder="0812xxxxxxxx">
+            <label>Jenis kelamin<span class="req-star" aria-hidden="true">*</span></label>
+            <div class="apple-segment seg-tall" role="group">
+              <button type="button" :aria-pressed="staffModal.gender === 'pria'" @click="staffModal.gender = 'pria'">Pria (Bpk.)</button>
+              <button type="button" data-seg-val="ibu" :aria-pressed="staffModal.gender === 'wanita'" @click="staffModal.gender = 'wanita'">Wanita (Ibu)</button>
+            </div>
           </div>
+
           <div class="field">
-            <label>Tetapkan role<span class="req-star" aria-hidden="true">*</span></label>
+            <label for="st-pos">Jabatan / bidang tugas<span class="req-star" aria-hidden="true">*</span></label>
+            <input id="st-pos" v-model="staffModal.position" type="text" maxlength="50" placeholder="Contoh: Bagian Konsumsi, Ketua TPQ, Ketua Panitia Kurban">
+            <div class="presets" style="margin-top:8px">
+              <button v-for="pos in STAFF_POSITION_PRESETS" :key="pos" type="button" @click="staffModal.position = pos">
+                {{ pos }}
+              </button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="st-contact">Nomor HP / WhatsApp (opsional)</label>
+            <input id="st-contact" v-model="staffModal.contact" type="text" maxlength="44" placeholder="0812xxxxxxxx">
+          </div>
+
+          <div class="field">
+            <label>Akses dasbor aplikasi</label>
+            <div class="apple-segment seg-tall" role="group">
+              <button type="button" :aria-pressed="!staffModal.hasDashboardAccess" @click="staffModal.hasDashboardAccess = false">Tanpa Dasbor</button>
+              <button type="button" :aria-pressed="staffModal.hasDashboardAccess" @click="staffModal.hasDashboardAccess = true">Akses Dasbor</button>
+            </div>
+            <p class="form-helper-note" style="margin-top:6px">
+              {{ staffModal.hasDashboardAccess ? 'Pengurus dapat masuk dasbor menggunakan kode akses role yang dipilih.' : 'Pengurus hanya tercatat di struktur DKM (contoh: Konsumsi, Ketua TPQ, Ketua MT, Panitia Kurban) tanpa akses dasbor.' }}
+            </p>
+          </div>
+
+          <div v-if="staffModal.hasDashboardAccess" class="field">
+            <label>Tetapkan role dasbor<span class="req-star" aria-hidden="true">*</span></label>
             <div class="apple-option-grid">
               <button
                 v-for="r in store.roles"
@@ -1076,8 +1147,11 @@ function copyCode(code) {
               </button>
             </div>
           </div>
+
           <p class="err-msg" role="alert">{{ staffModal.err }}</p>
-          <button type="submit" class="btn btn-primary">Simpan pengurus</button>
+          <button type="submit" class="btn btn-primary touch-cta">
+            {{ staffModal.id ? 'Simpan perubahan' : 'Simpan pengurus' }}
+          </button>
         </form>
       </div>
     </div>

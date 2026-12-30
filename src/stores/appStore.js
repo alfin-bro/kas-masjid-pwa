@@ -86,6 +86,26 @@ export const DAILY_CHECKS = [
   { id: 'dzikir', label: 'Dzikir harian' }
 ];
 
+export const STAFF_POSITION_PRESETS = [
+  'Ketua DKM',
+  'Sekretaris',
+  'Bendahara Operasional',
+  'Bendahara Pembangunan',
+  'Bendahara MT',
+  'Media & Dakwah',
+  'Ketua TPQ',
+  'Ketua Majelis Taklim',
+  'Ketua Panitia Kurban',
+  'Bagian Konsumsi',
+  'Marbot'
+];
+
+export const JUMAT_MENU_CATS = [
+  { key: 'makanan', label: 'Makanan' },
+  { key: 'cemilan', label: 'Cemilan' },
+  { key: 'minuman', label: 'Minuman' }
+];
+
 export const DKM_ROSTER = [
   ['Ketua DKM', 'H. Ahmad Subhan'],
   ['Sekretaris', 'Ust. Ridwan Hakim'],
@@ -227,11 +247,16 @@ const DEFAULT_DATA = {
   ],
   roles: structuredClone(BUILTIN_ROLES),
   staff: [
-    { id: 401, name: 'Adi Prastiyo', gender: 'pria', contact: '0812-8800-1101', roleId: 'bendahara_ops' },
-    { id: 402, name: 'H. Hendra Wijaya', gender: 'pria', contact: '0812-8800-1102', roleId: 'bendahara_bangun' },
-    { id: 403, name: 'Hj. Siti Aminah', gender: 'wanita', contact: '0813-8800-1103', roleId: 'bendahara_taklim' },
-    { id: 404, name: 'Muhammad Fajar', gender: 'pria', contact: '0815-8800-1104', roleId: 'media' },
-    { id: 405, name: 'H. Ahmad Subhan', gender: 'pria', contact: '0811-8800-1100', roleId: 'master' }
+    { id: 401, name: 'H. Ahmad Subhan', gender: 'pria', contact: '0811-8800-1100', position: 'Ketua DKM', hasDashboardAccess: true, roleId: 'master' },
+    { id: 402, name: 'Ust. Ridwan Hakim', gender: 'pria', contact: '0812-8800-1105', position: 'Sekretaris', hasDashboardAccess: false, roleId: null },
+    { id: 403, name: 'Adi Prastiyo', gender: 'pria', contact: '0812-8800-1101', position: 'Bendahara Operasional', hasDashboardAccess: true, roleId: 'bendahara_ops' },
+    { id: 404, name: 'H. Hendra Wijaya', gender: 'pria', contact: '0812-8800-1102', position: 'Bendahara Pembangunan', hasDashboardAccess: true, roleId: 'bendahara_bangun' },
+    { id: 405, name: 'Hj. Siti Aminah', gender: 'wanita', contact: '0813-8800-1103', position: 'Bendahara MT', hasDashboardAccess: true, roleId: 'bendahara_taklim' },
+    { id: 406, name: 'Muhammad Fajar', gender: 'pria', contact: '0815-8800-1104', position: 'Media & Dakwah', hasDashboardAccess: true, roleId: 'media' },
+    { id: 407, name: 'Ustzh. Nur Hasanah', gender: 'wanita', contact: '0813-8800-1106', position: 'Ketua TPQ', hasDashboardAccess: false, roleId: null },
+    { id: 408, name: 'Hj. Rahmawati', gender: 'wanita', contact: '0813-8800-1107', position: 'Ketua Majelis Taklim', hasDashboardAccess: false, roleId: null },
+    { id: 409, name: 'Agus Salim', gender: 'pria', contact: '0812-8800-1108', position: 'Ketua Panitia Kurban', hasDashboardAccess: false, roleId: null },
+    { id: 410, name: 'Dewi Rahmawati', gender: 'wanita', contact: '0813-8800-1109', position: 'Bagian Konsumsi', hasDashboardAccess: false, roleId: null }
   ],
   // Default session is GUEST (no dashboard redirect!)
   session: {
@@ -347,17 +372,25 @@ const DEFAULT_DATA = {
       price_per_portion: 18000,
       distribution_photo_url: '/assets/jumat-berkah.jpg',
       distribution_caption: 'Dokumentasi penyaluran Jumat pekan lalu: 150 paket nasi box dan air mineral dibagikan ba\'da Jumat untuk jamaah, pengemudi ojek daring, dan warga sekitar Mustika Park Place.',
+      menu_groups: {
+        makanan: ['Nasi Putih Pulen', 'Sayur Sop', 'Ayam Balado'],
+        cemilan: ['Donat JCO', 'Roti Bundar'],
+        minuman: ['Es Durian', 'Air Mineral Gelas']
+      },
       menu_items: [
         'Nasi Putih Pulen',
-        'Ayam Bakar Madu & Sambal Lalap',
-        'Tumis Buncis Wortel',
-        'Kurma 3 Butir & Air Mineral Gelas'
+        'Sayur Sop',
+        'Ayam Balado',
+        'Donat JCO',
+        'Roti Bundar',
+        'Es Durian',
+        'Air Mineral Gelas'
       ],
       duty_officers: [
-        { role: 'Penanggung Jawab', name: 'Hj. Siti Aminah (Bendahara MT)' },
-        { role: 'Koordinator Dapur & Menu', name: 'Ibu Dewi Rahmawati (Blok B2)' },
-        { role: 'Tim Packing & Serambi', name: 'Ibu Nurul Hidayah & Ibu Rina' },
-        { role: 'Tim Distribusi Halaman', name: 'Bpk. Syamsul & Remaja Masjid' }
+        { id: 1, role: 'Penanggung Jawab', name: 'Hj. Siti Aminah (Bendahara MT)', shift: '08.30 - 13.00 WIB' },
+        { id: 2, role: 'Koordinator Dapur & Menu', name: 'Ibu Dewi Rahmawati (Blok B2)', shift: '07.30 - 11.00 WIB' },
+        { id: 3, role: 'Tim Packing & Serambi', name: 'Ibu Nurul Hidayah & Ibu Rina', shift: '10.30 - 12.30 WIB' },
+        { id: 4, role: 'Tim Distribusi Halaman', name: 'Bpk. Syamsul & Remaja Masjid', shift: '12.15 - 13.00 WIB' }
       ],
       supporting_info: {
         time: 'Ba\'da Shalat Jum\'at (mulai 12.30 WIB)',
@@ -463,8 +496,16 @@ function loadState() {
         : structuredClone(BUILTIN_ROLES);
       const mergedStaff = Array.isArray(raw.staff) && raw.staff.length
         ? raw.staff.map((st) => {
-          const def = DEFAULT_DATA.staff.find((d) => d.roleId === st.roleId);
-          return def && !st.gender ? { ...st, gender: def.gender } : st;
+          const def = DEFAULT_DATA.staff.find((d) => d.roleId && d.roleId === st.roleId);
+          const roleMatch = mergedRoles.find((r) => r.id === st.roleId);
+          const hasDash = typeof st.hasDashboardAccess === 'boolean' ? st.hasDashboardAccess : Boolean(st.roleId);
+          return {
+            ...st,
+            gender: st.gender || def?.gender || 'pria',
+            position: st.position || def?.position || roleMatch?.name || 'Pengurus DKM',
+            hasDashboardAccess: hasDash,
+            roleId: hasDash ? (st.roleId || null) : null
+          };
         })
         : structuredClone(DEFAULT_DATA.staff);
       const migratedEv = raw.ev.map((e) => (e && !e.poster ? { ...e, poster: defaultEventPoster(e.group) } : e));
@@ -485,7 +526,27 @@ function loadState() {
         mySubmittedAnnouncements: Array.isArray(raw.mySubmittedAnnouncements) ? raw.mySubmittedAnnouncements : [],
         facility_reports: Array.isArray(raw.facility_reports) ? raw.facility_reports : structuredClone(DEFAULT_DATA.facility_reports),
         jumat_berkah_cycles: Array.isArray(raw.jumat_berkah_cycles) && raw.jumat_berkah_cycles.length
-          ? raw.jumat_berkah_cycles.map((c, i) => Object.assign(structuredClone(DEFAULT_DATA.jumat_berkah_cycles[i] || DEFAULT_DATA.jumat_berkah_cycles[0]), c))
+          ? raw.jumat_berkah_cycles.map((c, i) => {
+            const base = structuredClone(DEFAULT_DATA.jumat_berkah_cycles[i] || DEFAULT_DATA.jumat_berkah_cycles[0]);
+            const merged = Object.assign(base, c);
+            if (!c.menu_groups) {
+              merged.menu_groups = structuredClone(base.menu_groups);
+              merged.menu_items = [
+                ...(merged.menu_groups.makanan || []),
+                ...(merged.menu_groups.cemilan || []),
+                ...(merged.menu_groups.minuman || [])
+              ];
+            }
+            if (Array.isArray(merged.duty_officers)) {
+              merged.duty_officers = merged.duty_officers.map((o, idx) => ({
+                id: o.id || (idx + 1),
+                role: o.role || 'Petugas Piket',
+                name: o.name || '',
+                shift: o.shift || ''
+              }));
+            }
+            return merged;
+          })
           : structuredClone(DEFAULT_DATA.jumat_berkah_cycles),
         contributions: Array.isArray(raw.contributions) ? raw.contributions : structuredClone(DEFAULT_DATA.contributions),
         pending_transfers: Array.isArray(raw.pending_transfers) ? raw.pending_transfers : structuredClone(DEFAULT_DATA.pending_transfers)
@@ -1107,16 +1168,57 @@ export function deleteJumatExpense(id) {
   showToast('Pengeluaran dihapus');
 }
 
-export function updateJumatCycleInfo({ target_portions, price_per_portion, menu_items, duty_officers }) {
+export function updateJumatCycleInfo({ target_portions, price_per_portion, menu_groups, menu_items, duty_officers }) {
   const cycle = store.jumat_berkah_cycles[0];
   if (!cycle) return;
   if (target_portions) cycle.target_portions = Math.max(10, Math.round(Number(target_portions)));
   if (price_per_portion) cycle.price_per_portion = Math.max(5000, Math.round(Number(price_per_portion)));
-  if (Array.isArray(menu_items)) cycle.menu_items = menu_items.filter(Boolean);
+  if (menu_groups && typeof menu_groups === 'object') {
+    const cleanGroups = {
+      makanan: Array.isArray(menu_groups.makanan) ? menu_groups.makanan.map((s) => String(s).trim()).filter(Boolean) : [],
+      cemilan: Array.isArray(menu_groups.cemilan) ? menu_groups.cemilan.map((s) => String(s).trim()).filter(Boolean) : [],
+      minuman: Array.isArray(menu_groups.minuman) ? menu_groups.minuman.map((s) => String(s).trim()).filter(Boolean) : []
+    };
+    cycle.menu_groups = cleanGroups;
+    cycle.menu_items = [...cleanGroups.makanan, ...cleanGroups.cemilan, ...cleanGroups.minuman];
+  } else if (Array.isArray(menu_items)) {
+    cycle.menu_items = menu_items.filter(Boolean);
+  }
   if (Array.isArray(duty_officers)) cycle.duty_officers = duty_officers;
   store.lastUpdated = Date.now();
   saveStore();
   showToast('Info Jumat Berkah diperbarui');
+}
+
+export function saveJumatOfficer({ id, role, name, shift }) {
+  const cycle = store.jumat_berkah_cycles[0];
+  if (!cycle) return;
+  if (!Array.isArray(cycle.duty_officers)) cycle.duty_officers = [];
+  const payload = {
+    id: id || Date.now(),
+    role: String(role || '').trim() || 'Petugas Piket',
+    name: String(name || '').trim(),
+    shift: String(shift || '').trim()
+  };
+  const idx = cycle.duty_officers.findIndex((o) => o.id === payload.id);
+  if (idx >= 0) {
+    cycle.duty_officers[idx] = payload;
+    showToast('Jadwal petugas diperbarui');
+  } else {
+    cycle.duty_officers.push(payload);
+    showToast('Petugas Jumat Berkah ditambahkan');
+  }
+  store.lastUpdated = Date.now();
+  saveStore();
+}
+
+export function deleteJumatOfficer(id) {
+  const cycle = store.jumat_berkah_cycles[0];
+  if (!cycle || !Array.isArray(cycle.duty_officers)) return;
+  cycle.duty_officers = cycle.duty_officers.filter((o) => o.id !== id);
+  store.lastUpdated = Date.now();
+  saveStore();
+  showToast('Petugas dihapus dari jadwal');
 }
 
 export function buildJumatReportText(signerName) {
@@ -1126,7 +1228,16 @@ export function buildJumatReportText(signerName) {
   const friLong = fmt(c.friday_date, { day: 'numeric', month: 'long', year: 'numeric' });
   const sep = '━━━━━━━━━━━━━━━━━━━━';
   const subSep = '┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄';
-  const menuLines = (c.menu_items || []).map((m) => `▪ ${m}`).join('\n');
+  const menuSections = JUMAT_MENU_CATS
+    .map((cat) => {
+      const items = c.menu_groups?.[cat.key] || [];
+      if (!items.length) return '';
+      return `*${cat.label}*\n${items.map((m) => `- ${m}`).join('\n')}`;
+    })
+    .filter(Boolean);
+  const menuLines = menuSections.length
+    ? menuSections.join('\n')
+    : ((c.menu_items || []).map((m) => `- ${m}`).join('\n') || '- Nasi box & air mineral');
   const expLines = c.expenses.length
     ? c.expenses.map((e) => `▪ ${e.title} => ${fmtRpLine(e.amount)}`).join('\n')
     : '▪ Belum ada pengeluaran tercatat';

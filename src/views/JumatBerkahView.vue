@@ -2,7 +2,7 @@
 import { ref, computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import {
-  store, DONATION, getActiveJumatCycle, submitJumatContribution,
+  store, DONATION, JUMAT_MENU_CATS, getActiveJumatCycle, submitJumatContribution,
   buildTransferWaText, openDoaModal, formatSalutation, showToast
 } from '../stores/appStore';
 import { rp, fmt, buildQrisSvg, downloadQrisPng } from '../utils/format';
@@ -45,6 +45,21 @@ function loadData(simulateError = false) {
 onMounted(() => loadData());
 
 const cycle = computed(() => getActiveJumatCycle());
+
+const activeMenuGroups = computed(() => {
+  const g = cycle.value?.menu_groups;
+  if (!g) return [];
+  return JUMAT_MENU_CATS
+    .map((cat) => ({ key: cat.key, label: cat.label, items: Array.isArray(g[cat.key]) ? g[cat.key].filter(Boolean) : [] }))
+    .filter((cat) => cat.items.length > 0);
+});
+
+const totalMenuCount = computed(() => {
+  if (activeMenuGroups.value.length) {
+    return activeMenuGroups.value.reduce((sum, g) => sum + g.items.length, 0);
+  }
+  return (cycle.value?.menu_items || []).length;
+});
 
 const qrisInfo = computed(() => ({
   ...DONATION.taklim,
@@ -235,23 +250,34 @@ function submitContributionViaWa() {
           </div>
         </div>
 
-        <div class="action-pair" style="margin-top:14px">
+        <div class="action-pair jb-hero-actions" style="margin-top:14px">
           <button type="button" class="btn jb-hero-btn-primary touch-cta" @click="openForm('qris')">
-            <span v-html="ic('qr-code')" />Transfer / QRIS
+            <span v-html="ic('qr-code')" />QRIS / Bank
           </button>
           <button type="button" class="btn jb-hero-btn-ghost touch-cta" @click="openForm('antar_langsung')">
-            <span v-html="ic('utensils')" />Antar Langsung
+            <span v-html="ic('utensils')" />Antar Box
           </button>
         </div>
       </section>
 
-      <!-- Menu Pekan Ini -->
+      <!-- Menu Pekan Ini (Dikelompokkan opsional: Makanan, Cemilan, Minuman) -->
       <div class="sec-head">
         <h2>Menu pekan ini</h2>
-        <span class="hc-badge is-cat-sosial">{{ (cycle.menu_items || []).length }} item</span>
+        <span class="hc-badge is-cat-sosial">{{ totalMenuCount }} item</span>
       </div>
       <section class="kabar-card">
-        <ul class="jb-menu-list">
+        <div v-if="activeMenuGroups.length" class="jb-menu-groups">
+          <div v-for="grp in activeMenuGroups" :key="grp.key" class="jb-menu-group">
+            <h3 class="jb-menu-cat-title">{{ grp.label }}</h3>
+            <ul class="jb-menu-list">
+              <li v-for="(item, idx) in grp.items" :key="idx">
+                <span class="jb-menu-dot" aria-hidden="true" />
+                <span>{{ item }}</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+        <ul v-else class="jb-menu-list">
           <li v-for="(item, idx) in cycle.menu_items || []" :key="idx">
             <span class="jb-menu-dot" aria-hidden="true" />
             <span>{{ item }}</span>
@@ -288,7 +314,7 @@ function submitContributionViaWa() {
         </p>
 
         <button type="button" class="btn btn-primary touch-cta" style="margin-top:12px" @click="reportOpen = true">
-          <span v-html="ic('file-text')" />Lihat Laporan Keuangan & Penyaluran
+          <span v-html="ic('file-text')" />Lihat Laporan Keuangan
         </button>
       </section>
 
@@ -297,8 +323,11 @@ function submitContributionViaWa() {
         <h2>Petugas piket pekan ini</h2>
       </div>
       <section class="list-card">
-        <div v-for="off in cycle.duty_officers || []" :key="off.role" class="dkm-row">
-          <b>{{ off.role }}</b>
+        <div v-for="off in cycle.duty_officers || []" :key="off.id || off.role" class="dkm-row jb-officer-row">
+          <div style="min-width:0">
+            <b>{{ off.role }}</b>
+            <small v-if="off.shift" class="jb-officer-shift">{{ off.shift }}</small>
+          </div>
           <span>{{ off.name }}</span>
         </div>
       </section>

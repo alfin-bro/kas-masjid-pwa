@@ -3,6 +3,7 @@ import { ref, computed } from 'vue';
 import {
   store, getActiveJumatCycle, askConfirm,
   addJumatExpense, deleteJumatExpense, updateJumatCycleInfo,
+  saveJumatOfficer, deleteJumatOfficer,
   verifyJumatContribution, rejectJumatContribution, buildJumatReportText, showToast
 } from '../stores/appStore';
 import { rp, fmt, day } from '../utils/format';
@@ -18,8 +19,10 @@ const contributions = computed(() => {
 const zoomProofUrl = ref('');
 
 const expModal = ref({ open: false, title: '', amount: '', date: day(0), err: '' });
-const infoModal = ref({ open: false, target: 150, price: 18000, menuText: '', err: '' });
+const infoModal = ref({ open: false, target: 150, price: 18000, makananText: '', cemilanText: '', minumanText: '', err: '' });
+const officerModal = ref({ open: false, id: 0, role: '', name: '', shift: '', err: '' });
 const exportModal = ref({ open: false, signer: store.taklimTreasurerName || 'Hj. Siti Aminah', text: '' });
+const OFFICER_ROLE_PRESETS = ['Penanggung Jawab', 'Koordinator Dapur & Menu', 'Tim Packing & Serambi', 'Tim Distribusi Halaman', 'Bagian Konsumsi'];
 
 function openExpenseModal() {
   expModal.value = { open: true, title: '', amount: '', date: day(0), err: '' };
@@ -41,25 +44,63 @@ function submitExpense() {
 
 function openInfoModal() {
   if (!cycle.value) return;
+  const g = cycle.value.menu_groups || {};
   infoModal.value = {
     open: true,
     target: cycle.value.target_portions,
     price: cycle.value.price_per_portion,
-    menuText: (cycle.value.menu_items || []).join('\n'),
+    makananText: (g.makanan || []).join('\n'),
+    cemilanText: (g.cemilan || []).join('\n'),
+    minumanText: (g.minuman || []).join('\n'),
     err: ''
   };
 }
 
 function submitInfo() {
   const m = infoModal.value;
-  const items = m.menuText.split('\n').map((s) => s.trim()).filter(Boolean);
-  if (!items.length) { m.err = 'Minimal masukkan 1 item menu.'; return; }
+  const splitLines = (txt) => String(txt || '').split('\n').map((s) => s.trim()).filter(Boolean);
+  const makanan = splitLines(m.makananText);
+  const cemilan = splitLines(m.cemilanText);
+  const minuman = splitLines(m.minumanText);
+  if (!makanan.length && !cemilan.length && !minuman.length) {
+    m.err = 'Minimal isi 1 item pada Makanan, Cemilan, atau Minuman.';
+    return;
+  }
   updateJumatCycleInfo({
     target_portions: Number(m.target) || 150,
     price_per_portion: Number(m.price) || 18000,
-    menu_items: items
+    menu_groups: { makanan, cemilan, minuman }
   });
   m.open = false;
+}
+
+function openOfficerModal(off = null) {
+  officerModal.value = {
+    open: true,
+    id: off?.id || 0,
+    role: off?.role || '',
+    name: off?.name || '',
+    shift: off?.shift || '',
+    err: ''
+  };
+}
+
+function submitOfficer() {
+  const m = officerModal.value;
+  if (!m.name.trim()) { m.err = 'Nama petugas wajib diisi.'; return; }
+  if (!m.role.trim()) { m.err = 'Tugas / peran petugas wajib diisi.'; return; }
+  saveJumatOfficer({ id: m.id, role: m.role, name: m.name, shift: m.shift });
+  m.open = false;
+}
+
+function confirmDeleteOfficer(off) {
+  askConfirm({
+    title: 'Hapus Petugas Jumat Berkah?',
+    itemLabel: `${off.name} (${off.role})`,
+    message: 'Petugas ini akan dihapus dari jadwal piket Jumat Berkah pekan ini.',
+    confirmLabel: 'Ya, Hapus',
+    onConfirm: () => deleteJumatOfficer(off.id)
+  });
 }
 
 function openExportReport() {
@@ -156,6 +197,25 @@ function confirmRejectContribution(c) {
     <button type="button" class="btn btn-export is-ibu touch-cta" @click="openExportReport">
       <span v-html="ic('share')" />Export Laporan Jumat Berkah (WA)
     </button>
+
+    <!-- Penjadwalan Petugas Jumat Berkah (Tambah / Ubah / Hapus) -->
+    <div class="sec-head">
+      <h2>Jadwal petugas pekan ini</h2>
+      <button type="button" class="text-link" @click="openOfficerModal()">+ Tambah orang</button>
+    </div>
+    <div class="list-card">
+      <div v-for="off in cycle.duty_officers || []" :key="off.id || off.role" class="role-mgmt-row">
+        <div class="role-mgmt-info">
+          <b>{{ off.name }}</b>
+          <span>{{ off.role }}{{ off.shift ? ` · ${off.shift}` : '' }}</span>
+        </div>
+        <div style="display:flex;gap:6px;flex-shrink:0">
+          <button type="button" class="ev-btn-edit" @click="openOfficerModal(off)">Ubah</button>
+          <button type="button" class="ev-btn-del" @click="confirmDeleteOfficer(off)">Hapus</button>
+        </div>
+      </div>
+      <p v-if="!(cycle.duty_officers || []).length" class="empty-state">Belum ada petugas piket terjadwal</p>
+    </div>
 
     <!-- Rincian Pengeluaran Belanja (Otomatis muncul di modal Lihat Laporan Jamaah) -->
     <div class="sec-head">
@@ -282,11 +342,54 @@ function confirmRejectContribution(c) {
             </div>
           </div>
           <div class="field">
-            <label for="jb-menu">Daftar menu pekan ini (1 baris = 1 item)<span class="req-star" aria-hidden="true">*</span></label>
-            <textarea id="jb-menu" v-model="infoModal.menuText" style="min-height:110px" />
+            <label for="jb-menu-makanan">Makanan (opsional, 1 baris = 1 menu)</label>
+            <textarea id="jb-menu-makanan" v-model="infoModal.makananText" style="min-height:86px" placeholder="Contoh:&#10;Sayur Sop&#10;Ayam Balado" />
           </div>
+          <div class="field">
+            <label for="jb-menu-cemilan">Cemilan (opsional, 1 baris = 1 menu)</label>
+            <textarea id="jb-menu-cemilan" v-model="infoModal.cemilanText" style="min-height:76px" placeholder="Contoh:&#10;Donat JCO&#10;Roti Bundar" />
+          </div>
+          <div class="field">
+            <label for="jb-menu-minuman">Minuman (opsional, 1 baris = 1 menu)</label>
+            <textarea id="jb-menu-minuman" v-model="infoModal.minumanText" style="min-height:76px" placeholder="Contoh:&#10;Es Durian&#10;Air Mineral Gelas" />
+          </div>
+          <p class="form-helper-note">Kategori yang dibiarkan kosong otomatis tidak ditampilkan di halaman Jamaah.</p>
           <p class="err-msg" role="alert">{{ infoModal.err }}</p>
           <button type="submit" class="btn btn-primary touch-cta">Simpan Perubahan</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Modal: Tambah / Ubah Petugas Jumat Berkah -->
+    <div class="scrim" :class="{ 'is-open': officerModal.open }" :aria-hidden="!officerModal.open" @click.self="officerModal.open = false">
+      <div v-if="officerModal.open" class="sheet" role="dialog" aria-modal="true" aria-label="Jadwal Petugas Jumat Berkah">
+        <div class="sheet-handle" />
+        <div class="sheet-head">
+          <h2>{{ officerModal.id ? 'Ubah Petugas Piket' : 'Tambah Petugas Piket' }}</h2>
+          <button type="button" class="btn-close" aria-label="Tutup" @click="officerModal.open = false" v-html="ic('x')" />
+        </div>
+        <form novalidate @submit.prevent="submitOfficer">
+          <div class="field" style="margin-top:0">
+            <label for="jb-off-name">Nama petugas<span class="req-star" aria-hidden="true">*</span></label>
+            <input id="jb-off-name" v-model="officerModal.name" type="text" maxlength="60" placeholder="Contoh: Ibu Rina & Ibu Dewi (Blok B2)">
+          </div>
+          <div class="field">
+            <label for="jb-off-role">Tugas / peran<span class="req-star" aria-hidden="true">*</span></label>
+            <input id="jb-off-role" v-model="officerModal.role" type="text" maxlength="50" placeholder="Contoh: Koordinator Dapur & Menu">
+            <div class="presets" style="margin-top:8px">
+              <button v-for="pr in OFFICER_ROLE_PRESETS" :key="pr" type="button" @click="officerModal.role = pr">
+                {{ pr }}
+              </button>
+            </div>
+          </div>
+          <div class="field">
+            <label for="jb-off-shift">Jadwal / jam piket (opsional)</label>
+            <input id="jb-off-shift" v-model="officerModal.shift" type="text" maxlength="36" placeholder="Contoh: 09.00 - 12.30 WIB">
+          </div>
+          <p class="err-msg" role="alert">{{ officerModal.err }}</p>
+          <button type="submit" class="btn btn-primary touch-cta">
+            {{ officerModal.id ? 'Simpan Perubahan' : 'Tambahkan ke Jadwal' }}
+          </button>
         </form>
       </div>
     </div>

@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import { useRouter } from 'vue-router';
-import { store, DKM_ROSTER, openInfaq } from '../stores/appStore';
+import { store, formatSalutation, getRoleObj, openInfaq } from '../stores/appStore';
 import { fmt } from '../utils/format';
 import { ic } from '../data/icons';
 
@@ -46,9 +46,9 @@ const sortedPosts = computed(() => [...store.posts].sort((a, b) => b.date.locale
       <h2>Susunan kepengurusan DKM</h2>
     </div>
     <div class="list-card">
-      <div v-for="[role, person] in DKM_ROSTER" :key="role" class="dkm-row">
-        <b>{{ role }}</b>
-        <span>{{ person }}</span>
+      <div v-for="st in store.staff" :key="st.id" class="dkm-row">
+        <b>{{ st.position || getRoleObj(st.roleId)?.name || 'Pengurus DKM' }}</b>
+        <span>{{ formatSalutation(st.name, st.gender) }}</span>
       </div>
     </div>
 

@@ -6071,6 +6071,69 @@ textarea {
   min-height: 46px;
 }
 
+/* Jumat Berkah Hero Buttons & Categorized Menu */
+.jb-hero-actions .btn {
+  padding: 10px 10px;
+  gap: 6px;
+  font-size: clamp(0.8rem, 3.5vw, 0.9rem);
+  white-space: nowrap;
+}
+
+.btn {
+  max-width: 100%;
+  line-height: 1.25;
+}
+
+.jb-menu-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.jb-menu-group + .jb-menu-group {
+  padding-top: 12px;
+  border-top: 1px solid var(--hairline);
+}
+
+.jb-menu-cat-title {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: #7c4218;
+  margin-bottom: 8px;
+}
+
+.jb-officer-row {
+  align-items: center;
+}
+
+.jb-officer-shift {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.staff-access-pill {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  font-size: 0.72rem;
+  font-weight: 600;
+  background: var(--surface-subtle);
+  color: var(--ink-2);
+  border: 1px solid var(--hairline-strong);
+}
+
+.staff-access-pill.is-dash {
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+  border-color: var(--primary-soft-border);
+}
+
 .hijri-pill {
   flex-shrink: 0;
   white-space: nowrap;
