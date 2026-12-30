@@ -2,7 +2,7 @@
 import { ref, computed, onMounted } from 'vue';
 import {
   store, ANNOUNCEMENT_CATS, QUICK_PRAYERS,
-  hasAmined, aminAnnouncement, addQuickPrayer, submitAnnouncement
+  hasAmined, aminAnnouncement, addQuickPrayer, submitAnnouncement, isMyPendingAnnouncement
 } from '../stores/appStore';
 import { fmt } from '../utils/format';
 import { ic } from '../data/icons';
@@ -42,9 +42,10 @@ const approvedList = computed(() =>
     .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id)
 );
 
-const pendingList = computed(() =>
+// Pending kabar HANYA tampil ke jamaah yang mengirimnya sendiri (bukan jamaah lain)
+const myPendingList = computed(() =>
   store.announcements
-    .filter((a) => a.status === 'pending')
+    .filter((a) => isMyPendingAnnouncement(a))
     .sort((a, b) => b.id - a.id)
 );
 
@@ -118,20 +119,20 @@ function handleSubmitKabar() {
       </button>
     </div>
 
-    <!-- Pending Submission Banner (Transparent status for newly submitted kabar) -->
-    <section v-if="pendingList.length" class="pending-notice-card">
+    <!-- Pending Notice (Hanya terlihat oleh pengirim kabar sendiri; jamaah lain tidak melihat) -->
+    <section v-if="myPendingList.length" class="pending-notice-card" role="status">
       <button type="button" class="pending-notice-toggle" :aria-expanded="showPending" @click="showPending = !showPending">
         <div>
-          <b>{{ pendingList.length }} kabar menunggu verifikasi DKM</b>
-          <span>Akan tampil di papan utama setelah disetujui pengurus</span>
+          <b>Kabar Anda akan direview, mohon sabar</b>
+          <span>{{ myPendingList.length }} kiriman Anda sedang ditinjau pengurus DKM sebelum tampil publik</span>
         </div>
         <span class="month-group-chev" :class="{ 'is-open': showPending }" v-html="ic('chevron-down')" />
       </button>
       <div v-if="showPending" class="pending-notice-list">
-        <article v-for="p in pendingList" :key="p.id" class="pending-notice-item">
+        <article v-for="p in myPendingList" :key="p.id" class="pending-notice-item">
           <div class="kabar-top">
             <span class="hc-badge" :class="ANNOUNCEMENT_CATS[p.category]?.badgeClass">{{ ANNOUNCEMENT_CATS[p.category]?.label }}</span>
-            <span class="hc-badge is-st-progress">Menunggu DKM</span>
+            <span class="hc-badge is-st-progress">Sedang direview</span>
           </div>
           <h3>{{ p.title }}</h3>
           <p>{{ p.description }}</p>

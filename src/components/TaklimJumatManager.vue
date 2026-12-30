@@ -148,8 +148,8 @@ function confirmRejectContribution(c) {
       <button type="button" class="btn btn-out touch-cta" @click="openExpenseModal">
         <span v-html="ic('plus')" />Catat Belanja
       </button>
-      <button type="button" class="btn btn-ghost touch-cta" @click="openInfoModal">
-        <span v-html="ic('utensils')" />Atur Menu & Target
+      <button type="button" class="btn btn-ghost touch-cta" aria-label="Atur Menu dan Target" @click="openInfoModal">
+        <span v-html="ic('utensils')" />Atur
       </button>
     </div>
 

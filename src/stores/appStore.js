@@ -304,6 +304,7 @@ const DEFAULT_DATA = {
     }
   ],
   aminedAnnouncements: [],
+  mySubmittedAnnouncements: [],
 
   // [MOCK / LOCAL STATE] 2A. Lapor Fasilitas Marbot (facility_reports)
   facility_reports: [
@@ -481,6 +482,7 @@ function loadState() {
           }))
           : structuredClone(DEFAULT_DATA.announcements),
         aminedAnnouncements: Array.isArray(raw.aminedAnnouncements) ? raw.aminedAnnouncements : [],
+        mySubmittedAnnouncements: Array.isArray(raw.mySubmittedAnnouncements) ? raw.mySubmittedAnnouncements : [],
         facility_reports: Array.isArray(raw.facility_reports) ? raw.facility_reports : structuredClone(DEFAULT_DATA.facility_reports),
         jumat_berkah_cycles: Array.isArray(raw.jumat_berkah_cycles) && raw.jumat_berkah_cycles.length
           ? raw.jumat_berkah_cycles.map((c, i) => Object.assign(structuredClone(DEFAULT_DATA.jumat_berkah_cycles[i] || DEFAULT_DATA.jumat_berkah_cycles[0]), c))
@@ -962,6 +964,19 @@ export function addQuickPrayer(id, prayerText) {
   return true;
 }
 
+function currentSubmitterKey() {
+  if (store.session.type === 'guest') return 'guest';
+  return `${store.session.type}:${store.session.user || store.session.roleId || 'user'}`;
+}
+
+export function isMyPendingAnnouncement(item) {
+  if (!item || item.status !== 'pending') return false;
+  if (!Array.isArray(store.mySubmittedAnnouncements) || !store.mySubmittedAnnouncements.includes(item.id)) {
+    return false;
+  }
+  return !item.submittedBy || item.submittedBy === currentSubmitterKey();
+}
+
 export function submitAnnouncement({ category, title, description }) {
   const item = {
     id: Date.now(),
@@ -969,13 +984,16 @@ export function submitAnnouncement({ category, title, description }) {
     title: String(title || '').trim(),
     description: String(description || '').trim(),
     status: 'pending',
+    submittedBy: currentSubmitterKey(),
     amin_count: 1,
     prayers: [],
     created_at: day(0)
   };
   store.announcements.unshift(item);
+  if (!Array.isArray(store.mySubmittedAnnouncements)) store.mySubmittedAnnouncements = [];
+  store.mySubmittedAnnouncements.unshift(item.id);
   saveStore();
-  showToast('Kabar terkirim, menunggu verifikasi DKM');
+  showToast('Kabar Anda akan direview pengurus, mohon sabar');
   return item;
 }
 
@@ -990,6 +1008,9 @@ export function setAnnouncementStatus(id, status) {
 export function deleteAnnouncement(id) {
   store.announcements = store.announcements.filter((a) => a.id !== id);
   store.aminedAnnouncements = store.aminedAnnouncements.filter((x) => x !== id);
+  if (Array.isArray(store.mySubmittedAnnouncements)) {
+    store.mySubmittedAnnouncements = store.mySubmittedAnnouncements.filter((x) => x !== id);
+  }
   saveStore();
   showToast('Kabar warga dihapus');
 }
