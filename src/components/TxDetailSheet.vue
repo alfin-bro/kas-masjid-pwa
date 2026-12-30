@@ -1,6 +1,5 @@
 <script setup>
-import { ref, watch } from 'vue';
-import { FUND, store, saveStore, showToast } from '../stores/appStore';
+import { FUND, store, saveStore, showToast, askConfirm } from '../stores/appStore';
 import { rp, fmt } from '../utils/format';
 import { ic } from '../data/icons';
 
@@ -9,16 +8,22 @@ const props = defineProps({
   canVoid: { type: Boolean, default: false }
 });
 const emit = defineEmits(['close']);
-const confirmVoid = ref(false);
-
-watch(() => props.tx, () => { confirmVoid.value = false; });
 
 function onVoid() {
-  if (!confirmVoid.value) { confirmVoid.value = true; return; }
-  const target = store.tx.find((x) => x.id === props.tx.id);
-  if (target) { target.void = true; store.lastUpdated = Date.now(); saveStore(); }
-  showToast('Transaksi dibatalkan');
-  emit('close');
+  if (!props.tx) return;
+  const txObj = props.tx;
+  askConfirm({
+    title: 'Batalkan Transaksi Ini?',
+    itemLabel: `${txObj.title} (${txObj.type === 'in' ? '+' : '−'}${rp(txObj.amount)})`,
+    message: 'Transaksi akan ditandai dibatalkan dan saldo kas akan otomatis dihitung ulang.',
+    confirmLabel: 'Ya, Batalkan',
+    onConfirm: () => {
+      const target = store.tx.find((x) => x.id === txObj.id);
+      if (target) { target.void = true; store.lastUpdated = Date.now(); saveStore(); }
+      showToast('Transaksi dibatalkan');
+      emit('close');
+    }
+  });
 }
 </script>
 
@@ -59,7 +64,7 @@ function onVoid() {
       </section>
 
       <button v-if="canVoid && !tx.void" type="button" class="btn btn-danger-ghost" style="margin-top:12px" @click="onVoid">
-        {{ confirmVoid ? 'Ketuk lagi untuk konfirmasi batal' : 'Batalkan transaksi ini' }}
+        Batalkan transaksi ini
       </button>
     </div>
   </div>

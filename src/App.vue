@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import BottomNav from './components/BottomNav.vue';
 import InfaqSheet from './components/InfaqSheet.vue';
 import DoaInfaqModal from './components/DoaInfaqModal.vue';
+import ConfirmModal from './components/ConfirmModal.vue';
 import { store, ui, detectGpsLocation, saveStore, exitJamaahPreview, showToast } from './stores/appStore';
 import { CITY } from './utils/format';
 import { ic } from './data/icons';
@@ -113,6 +114,9 @@ function backToPengurusDashboard() {
 
       <!-- Global Blessing / Doa Modal after Successful Infaq -->
       <DoaInfaqModal />
+
+      <!-- Global Confirmation Modal for Destructive Actions -->
+      <ConfirmModal />
 
       <!-- Toast -->
       <div v-if="ui.toast" class="toast" role="status" aria-live="polite">{{ ui.toast }}</div>

@@ -8,6 +8,8 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: [
+        'favicon.png',
+        'og-logo-masjid.png',
         'icon-192.png',
         'icon-512.png',
         'logo-masjid.png',

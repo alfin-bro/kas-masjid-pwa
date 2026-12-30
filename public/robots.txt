@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /akun
+
+Sitemap: https://dkm-babul-jannah.netlify.app/sitemap.xml

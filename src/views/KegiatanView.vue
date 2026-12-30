@@ -1,7 +1,8 @@
 <script setup>
-import { ref, computed } from 'vue';
-import { store, GRP, FRIDAY_OFFICERS, upcomingEv, toggleSavedEv, buildEventWaText, showToast } from '../stores/appStore';
+import { ref, computed, watchEffect } from 'vue';
+import { store, GRP, FRIDAY_OFFICERS, upcomingEv, toggleSavedEv, getEventPoster, shareEventWithImage } from '../stores/appStore';
 import { fmt, evRelativeLabel, getCycleFriday } from '../utils/format';
+import { syncEventsJsonLd } from '../utils/seo';
 import { ic } from '../data/icons';
 import EventDetailSheet from '../components/EventDetailSheet.vue';
 
@@ -25,20 +26,17 @@ const filtered = computed(() => grpItems.value.filter((e) => {
 
 const spotBg = computed(() => {
   const s = spotlight.value;
-  if (!s) return '';
-  if (s.poster) return s.poster;
-  if (s.group === 'ibu') return '/assets/kajian-ibu.jpg';
-  if (s.group === 'umum') return '/assets/jumat-berkah.jpg';
-  return '/assets/kajian-bapak.jpg';
+  return s ? getEventPoster(s) : '';
+});
+
+watchEffect(() => {
+  syncEventsJsonLd(allUp.value);
 });
 
 const friIso = computed(() => getCycleFriday(new Date(), 0));
 
 function shareWa(e) {
-  const msg = buildEventWaText(e);
-  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(msg).catch(() => {});
-  window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
-  showToast('Undangan WhatsApp disiapkan & disalin');
+  shareEventWithImage(e);
 }
 </script>
 
@@ -114,10 +112,7 @@ function shareWa(e) {
     <div class="list-card">
       <article v-for="e in filtered" :key="e.id" class="ev-item is-tappable" @click="selectedEv = e">
         <div class="ev-poster-thumb">
-          <img v-if="e.poster" :src="e.poster" :alt="e.title">
-          <div v-else class="poster-placeholder" :class="e.group === 'ibu' ? 'is-ibu' : (e.group === 'umum' ? 'is-umum' : '')">
-            <span v-html="ic('image')" /><small>Poster<br>4:5</small>
-          </div>
+          <img :src="getEventPoster(e)" :alt="`Poster ${e.title} - Masjid Babul Jannah`" loading="lazy">
         </div>
         <div class="ev-body">
           <div class="ev-row-top">

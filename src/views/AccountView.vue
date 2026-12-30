@@ -4,10 +4,10 @@ import { useRouter } from 'vue-router';
 import {
   store, GRP, EV_KINDS, POSTER_PRESETS, DAILY_CHECKS,
   ANNOUNCEMENT_CATS, FACILITY_LOCATIONS, FACILITY_STATUS,
-  upcomingEv, getRoleObj, isMasterSession, effectiveRoleId, formatSalutation,
+  upcomingEv, getRoleObj, isMasterSession, effectiveRoleId, formatSalutation, defaultEventPoster, getEventPoster,
   loginAsJamaah, loginAsPengurus, enterJamaahPreview, masterSwitchRole, logoutToGuest,
-  toggleDailyCheck, buildEventWaText, saveStore, showToast,
-  setAnnouncementStatus, updateFacilityStatus
+  toggleDailyCheck, shareEventWithImage, saveStore, showToast, askConfirm,
+  setAnnouncementStatus, deleteAnnouncement, updateFacilityStatus, deleteFacilityReport
 } from '../stores/appStore';
 import { fmt, day } from '../utils/format';
 import { ic } from '../data/icons';
@@ -123,10 +123,11 @@ function saveProfile() {
 
 // Media: Event CRUD + 4:5 Poster Upload
 function openEvModal(e = null) {
+  const grp = e?.group || mediaGrp.value;
   evModal.value = {
     open: true,
     id: e?.id || 0,
-    group: e?.group || mediaGrp.value,
+    group: grp,
     kind: e?.kind || 'Kajian',
     title: e?.title || '',
     speaker: e?.speaker || '',
@@ -134,7 +135,7 @@ function openEvModal(e = null) {
     time: e?.time || '',
     place: e?.place || '',
     desc: e?.desc || '',
-    poster: e?.poster || '',
+    poster: e?.poster || defaultEventPoster(grp),
     err: ''
   };
 }
@@ -168,7 +169,7 @@ function submitEv() {
   const item = {
     id: m.id || Date.now(), group: m.group, kind: m.kind, title: m.title.trim(),
     speaker: m.speaker.trim() || 'Pengurus DKM', date: m.date, time: m.time.trim(),
-    place: m.place.trim() || 'Masjid Babul Jannah', desc: m.desc.trim(), poster: m.poster
+    place: m.place.trim() || 'Masjid Babul Jannah', desc: m.desc.trim(), poster: m.poster || defaultEventPoster(m.group)
   };
   const idx = store.ev.findIndex((x) => x.id === item.id);
   if (idx < 0) store.ev.push(item); else store.ev[idx] = item;
@@ -178,17 +179,22 @@ function submitEv() {
   showToast(m.id ? 'Agenda diperbarui' : 'Agenda baru ditambahkan');
 }
 
-function deleteEv(id) {
-  store.ev = store.ev.filter((x) => x.id !== id);
-  saveStore();
-  showToast('Agenda dihapus');
+function deleteEv(e) {
+  askConfirm({
+    title: 'Hapus Agenda Kegiatan?',
+    itemLabel: e?.title || 'Agenda kegiatan',
+    message: 'Agenda ini akan dihapus dari jadwal kajian & kegiatan masjid dan tidak dapat dikembalikan.',
+    confirmLabel: 'Ya, Hapus',
+    onConfirm: () => {
+      store.ev = store.ev.filter((x) => x.id !== e.id);
+      saveStore();
+      showToast('Agenda dihapus');
+    }
+  });
 }
 
 function shareEvWa(e) {
-  const msg = buildEventWaText(e);
-  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(msg).catch(() => {});
-  window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
-  showToast('Undangan WhatsApp disiapkan');
+  shareEventWithImage(e);
 }
 
 // Media: Blog Mutiara Hati CRUD
@@ -215,10 +221,18 @@ function submitPost() {
   showToast(m.id ? 'Artikel diperbarui' : 'Artikel Mutiara Hati diterbitkan');
 }
 
-function deletePost(id) {
-  store.posts = store.posts.filter((x) => x.id !== id);
-  saveStore();
-  showToast('Artikel dihapus');
+function deletePost(p) {
+  askConfirm({
+    title: 'Hapus Artikel Mutiara Hati?',
+    itemLabel: p?.title || 'Artikel',
+    message: 'Artikel ini akan dihapus permanen dari halaman Mutiara Hati.',
+    confirmLabel: 'Ya, Hapus',
+    onConfirm: () => {
+      store.posts = store.posts.filter((x) => x.id !== p.id);
+      saveStore();
+      showToast('Artikel dihapus');
+    }
+  });
 }
 
 // Master: Manage Roles + Unique Access Codes
@@ -269,10 +283,18 @@ function submitRole() {
   m.open = false;
 }
 
-function deleteRole(id) {
-  store.roles = store.roles.filter((r) => r.id !== id);
-  saveStore();
-  showToast('Role kustom dihapus');
+function deleteRole(r) {
+  askConfirm({
+    title: 'Hapus Role Kustom?',
+    itemLabel: `${r?.name || 'Role'} (${r?.code || ''})`,
+    message: 'Kode akses role ini tidak lagi dapat digunakan untuk masuk ke dasbor.',
+    confirmLabel: 'Ya, Hapus',
+    onConfirm: () => {
+      store.roles = store.roles.filter((x) => x.id !== r.id);
+      saveStore();
+      showToast('Role kustom dihapus');
+    }
+  });
 }
 
 function openStaffModal() {
@@ -288,10 +310,38 @@ function submitStaff() {
   showToast(`Pengurus "${m.name}" ditambahkan`);
 }
 
-function deleteStaff(id) {
-  store.staff = store.staff.filter((s) => s.id !== id);
-  saveStore();
-  showToast('Pengurus dihapus');
+function deleteStaff(st) {
+  askConfirm({
+    title: 'Hapus Data Pengurus?',
+    itemLabel: st?.name || 'Pengurus DKM',
+    message: 'Data pengurus ini akan dihapus dari daftar kepengurusan DKM.',
+    confirmLabel: 'Ya, Hapus',
+    onConfirm: () => {
+      store.staff = store.staff.filter((s) => s.id !== st.id);
+      saveStore();
+      showToast('Pengurus dihapus');
+    }
+  });
+}
+
+function confirmDeleteAnnouncement(a) {
+  askConfirm({
+    title: 'Hapus Postingan Kabar Warga?',
+    itemLabel: a?.title || 'Kabar warga',
+    message: 'Kabar warga beserta titipan doa di dalamnya akan dihapus permanen dari papan kabar.',
+    confirmLabel: 'Ya, Hapus',
+    onConfirm: () => deleteAnnouncement(a.id)
+  });
+}
+
+function confirmDeleteFacility(r) {
+  askConfirm({
+    title: 'Hapus Laporan Fasilitas?',
+    itemLabel: `${FACILITY_LOCATIONS[r?.location] || r?.location || 'Fasilitas'} - ${r?.note || ''}`.slice(0, 90),
+    message: 'Laporan kerusakan fasilitas ini akan dihapus permanen dari daftar layanan.',
+    confirmLabel: 'Ya, Hapus',
+    onConfirm: () => deleteFacilityReport(r.id)
+  });
 }
 
 function copyCode(code) {
@@ -576,9 +626,10 @@ function copyCode(code) {
       <!-- Role: Bagian Media & Dakwah -->
       <template v-else-if="activeRoleId === 'media'">
         <div style="margin-bottom:14px">
-          <div class="pill-tabs" role="group">
-            <button type="button" :aria-pressed="mediaTab === 'events'" @click="mediaTab = 'events'">Kajian & Kegiatan</button>
-            <button type="button" :aria-pressed="mediaTab === 'posts'" @click="mediaTab = 'posts'">Mutiara Hati</button>
+          <div class="pill-tabs is-3" role="group">
+            <button type="button" :aria-pressed="mediaTab === 'events'" @click="mediaTab = 'events'">Kegiatan</button>
+            <button type="button" :aria-pressed="mediaTab === 'posts'" @click="mediaTab = 'posts'">Artikel</button>
+            <button type="button" :aria-pressed="mediaTab === 'kabar'" @click="mediaTab = 'kabar'">Kabar</button>
           </div>
         </div>
 
@@ -603,10 +654,7 @@ function copyCode(code) {
           <div class="list-card" style="margin-top:12px">
             <article v-for="e in mediaEvents" :key="e.id" class="ev-item">
               <div class="ev-poster-thumb">
-                <img v-if="e.poster" :src="e.poster" :alt="e.title">
-                <div v-else class="poster-placeholder" :class="e.group === 'ibu' ? 'is-ibu' : (e.group === 'umum' ? 'is-umum' : '')">
-                  <span v-html="ic('image')" /><small>Poster<br>4:5</small>
-                </div>
+                <img :src="getEventPoster(e)" :alt="`Poster ${e.title}`" loading="lazy">
               </div>
               <div class="ev-body">
                 <div class="ev-badges">
@@ -620,7 +668,7 @@ function copyCode(code) {
                 </div>
                 <div class="ev-actions">
                   <button type="button" class="ev-btn-edit" @click="openEvModal(e)">Ubah</button>
-                  <button type="button" class="ev-btn-del" @click="deleteEv(e.id)">Hapus</button>
+                  <button type="button" class="ev-btn-del" @click="deleteEv(e)">Hapus</button>
                   <button type="button" class="ev-btn-share" @click="shareEvWa(e)"><span v-html="ic('share')" />Bagikan</button>
                 </div>
               </div>
@@ -629,7 +677,7 @@ function copyCode(code) {
           </div>
         </template>
 
-        <template v-else>
+        <template v-else-if="mediaTab === 'posts'">
           <button type="button" class="btn btn-primary" @click="openPostModal()">
             <span v-html="ic('plus')" />Tulis artikel Mutiara Hati
           </button>
@@ -651,10 +699,34 @@ function copyCode(code) {
                 <p class="ev-desc-preview">{{ p.body }}</p>
                 <div class="ev-actions">
                   <button type="button" class="ev-btn-edit" @click="openPostModal(p)">Ubah</button>
-                  <button type="button" class="ev-btn-del" @click="deletePost(p.id)">Hapus</button>
+                  <button type="button" class="ev-btn-del" @click="deletePost(p)">Hapus</button>
                 </div>
               </div>
             </article>
+          </div>
+        </template>
+
+        <template v-else>
+          <div class="sec-head" style="margin-top:4px">
+            <h2>Moderasi Kabar Warga</h2>
+            <span class="page-sub" style="margin-top:0">{{ store.announcements.filter((a) => a.status === 'pending').length }} menunggu</span>
+          </div>
+          <div class="list-card">
+            <div v-for="a in store.announcements" :key="a.id" class="role-mgmt-row" style="flex-direction:column;align-items:stretch;gap:8px">
+              <div class="kabar-top">
+                <span class="hc-badge" :class="ANNOUNCEMENT_CATS[a.category]?.badgeClass">{{ ANNOUNCEMENT_CATS[a.category]?.label }}</span>
+                <span class="hc-badge" :class="a.status === 'approved' ? 'is-st-done' : 'is-st-progress'">
+                  {{ a.status === 'approved' ? 'Publik' : 'Menunggu' }}
+                </span>
+              </div>
+              <b style="font-size:15px">{{ a.title }}</b>
+              <span style="font-size:13.5px;color:var(--ink-2);line-height:1.45">{{ a.description }}</span>
+              <div class="ev-actions" style="margin-top:4px">
+                <button v-if="a.status === 'pending'" type="button" class="ev-btn-edit" @click="setAnnouncementStatus(a.id, 'approved')">Setujui</button>
+                <button type="button" class="ev-btn-del" @click="confirmDeleteAnnouncement(a)">Hapus</button>
+              </div>
+            </div>
+            <p v-if="!store.announcements.length" class="empty-state">Belum ada kabar warga</p>
           </div>
         </template>
       </template>
@@ -673,31 +745,25 @@ function copyCode(code) {
 
         <template v-else-if="masterTab === 'moderasi'">
           <div class="sec-head" style="margin-top:4px">
-            <h2>Verifikasi Kabar Warga</h2>
+            <h2>Moderasi Kabar Warga</h2>
             <span class="page-sub" style="margin-top:0">{{ store.announcements.filter((a) => a.status === 'pending').length }} menunggu</span>
           </div>
           <div class="list-card">
-            <div v-for="a in store.announcements" :key="a.id" class="role-mgmt-row">
-              <div class="role-mgmt-info">
-                <div class="perm-tags" style="margin-top:0;margin-bottom:4px">
-                  <span class="hc-badge" :class="ANNOUNCEMENT_CATS[a.category]?.badgeClass">{{ ANNOUNCEMENT_CATS[a.category]?.label }}</span>
-                  <span class="hc-badge" :class="a.status === 'approved' ? 'is-st-done' : 'is-st-progress'">
-                    {{ a.status === 'approved' ? 'Publik' : 'Menunggu' }}
-                  </span>
-                </div>
-                <b>{{ a.title }}</b>
-                <span>{{ a.description }}</span>
+            <div v-for="a in store.announcements" :key="a.id" class="role-mgmt-row" style="flex-direction:column;align-items:stretch;gap:8px">
+              <div class="kabar-top">
+                <span class="hc-badge" :class="ANNOUNCEMENT_CATS[a.category]?.badgeClass">{{ ANNOUNCEMENT_CATS[a.category]?.label }}</span>
+                <span class="hc-badge" :class="a.status === 'approved' ? 'is-st-done' : 'is-st-progress'">
+                  {{ a.status === 'approved' ? 'Publik' : 'Menunggu' }}
+                </span>
               </div>
-              <button
-                v-if="a.status === 'pending'"
-                type="button"
-                class="ev-btn-edit"
-                style="min-height:44px;padding:0 12px"
-                @click="setAnnouncementStatus(a.id, 'approved')"
-              >
-                Setujui
-              </button>
+              <b style="font-size:15px">{{ a.title }}</b>
+              <span style="font-size:13.5px;color:var(--ink-2);line-height:1.45">{{ a.description }}</span>
+              <div class="ev-actions" style="margin-top:4px">
+                <button v-if="a.status === 'pending'" type="button" class="ev-btn-edit" @click="setAnnouncementStatus(a.id, 'approved')">Setujui</button>
+                <button type="button" class="ev-btn-del" @click="confirmDeleteAnnouncement(a)">Hapus</button>
+              </div>
             </div>
+            <p v-if="!store.announcements.length" class="empty-state">Belum ada kabar warga</p>
           </div>
 
           <div class="sec-head">
@@ -707,9 +773,12 @@ function copyCode(code) {
             <div v-for="r in store.facility_reports" :key="r.id" class="role-mgmt-row" style="flex-direction:column;align-items:stretch;gap:8px">
               <div class="kabar-top">
                 <b>{{ FACILITY_LOCATIONS[r.location] || r.location }}</b>
-                <span class="hc-badge" :class="FACILITY_STATUS[r.status]?.badgeClass">{{ FACILITY_STATUS[r.status]?.label }}</span>
+                <div style="display:inline-flex;align-items:center;gap:6px">
+                  <span class="hc-badge" :class="FACILITY_STATUS[r.status]?.badgeClass">{{ FACILITY_STATUS[r.status]?.label }}</span>
+                  <button type="button" class="ev-btn-del" @click="confirmDeleteFacility(r)">Hapus</button>
+                </div>
               </div>
-              <span style="font-size:13px;color:var(--ink-2)">{{ r.note }}</span>
+              <span style="font-size:13.5px;color:var(--ink-2);line-height:1.45">{{ r.note }}</span>
               <div class="apple-segment">
                 <button
                   v-for="(meta, stKey) in FACILITY_STATUS"
@@ -722,6 +791,7 @@ function copyCode(code) {
                 </button>
               </div>
             </div>
+            <p v-if="!store.facility_reports.length" class="empty-state">Belum ada laporan fasilitas</p>
           </div>
         </template>
 
@@ -752,7 +822,7 @@ function copyCode(code) {
               </div>
               <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end">
                 <button type="button" class="ev-btn-edit" @click="openRoleModal(r)">Ubah kode</button>
-                <button v-if="!r.builtin" type="button" class="ev-btn-del" @click="deleteRole(r.id)">Hapus</button>
+                <button v-if="!r.builtin" type="button" class="ev-btn-del" @click="deleteRole(r)">Hapus</button>
               </div>
             </div>
           </div>
@@ -766,7 +836,7 @@ function copyCode(code) {
                 <b>{{ st.name }}</b>
                 <span>{{ st.contact }} · {{ getRoleObj(st.roleId)?.name || st.roleId }}</span>
               </div>
-              <button type="button" class="ev-btn-del" @click="deleteStaff(st.id)">Hapus</button>
+              <button type="button" class="ev-btn-del" @click="deleteStaff(st)">Hapus</button>
             </div>
           </div>
         </template>

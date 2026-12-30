@@ -112,22 +112,20 @@ function onResetJump() {
     </header>
 
     <div style="margin-top:16px">
-      <div class="pill-tabs is-3" role="group">
+      <div class="pill-tabs is-3-kas" role="group">
         <button type="button" :aria-pressed="fund === 'ops'" @click="fund = 'ops'">Operasional</button>
         <button type="button" :aria-pressed="fund === 'bangun'" @click="fund = 'bangun'">Pembangunan</button>
-        <button type="button" data-v="ibu" :aria-pressed="fund === 'taklim'" @click="fund = 'taklim'">Taklim</button>
+        <button type="button" data-v="ibu" :aria-pressed="fund === 'taklim'" @click="fund = 'taklim'">MT</button>
       </div>
     </div>
 
     <section class="card cashflow-card">
-      <div class="cashflow-top">
-        <div>
-          <span class="page-sub" style="margin-top:0">Saldo {{ FUND_SHORT[fund] }} saat ini</span>
-          <p class="cashflow-bal">{{ rp(curBal) }}</p>
-          <p class="updated-inline">Diperbarui {{ fmtUpdated(store.lastUpdated) }}</p>
-        </div>
-        <span class="badge" :class="{ 'is-ibu': fund === 'taklim' }">{{ FUND_SHORT[fund] }}</span>
+      <div class="cashflow-meta-row">
+        <span class="page-sub" style="margin-top:0">Saldo {{ fund === 'taklim' ? 'Majelis Taklim' : FUND_SHORT[fund] }} saat ini</span>
+        <span class="badge" :class="{ 'is-ibu': fund === 'taklim' }">{{ fund === 'taklim' ? 'MT' : FUND_SHORT[fund] }}</span>
       </div>
+      <p class="cashflow-bal">{{ rp(curBal) }}</p>
+      <p class="updated-inline">Diperbarui {{ fmtUpdated(store.lastUpdated) }}</p>
 
       <div class="ratio-bar">
         <span class="ratio-in" :style="{ width: inPct + '%' }" />
@@ -150,8 +148,8 @@ function onResetJump() {
         <div class="light-progress-meta"><span>Progres {{ buildPct }}%</span><span>Target {{ rp(TARGET) }}</span></div>
       </div>
 
-      <button type="button" class="btn btn-primary" style="margin-top:14px" @click="openInfaq(fund)">
-        <span v-html="ic('qr-code')" />Salurkan Infaq (QRIS / Rekening Bank)
+      <button type="button" class="btn btn-primary touch-cta" style="margin-top:14px" @click="openInfaq(fund)">
+        <span v-html="ic('qr-code')" />Salurkan Infaq
       </button>
     </section>
 
@@ -183,7 +181,7 @@ function onResetJump() {
             <span v-if="idx === 0 && group.ym === curYm" class="badge is-bapak">Bulan ini</span>
           </div>
           <div class="month-group-right">
-            <span class="month-group-count">{{ group.rows.length }} transaksi</span>
+            <span class="month-group-count">{{ group.rows.length }} item</span>
             <span class="month-group-chev" :class="{ 'is-open': isMonthOpen(group.ym) }" v-html="ic('chevron-down')" />
           </div>
         </button>

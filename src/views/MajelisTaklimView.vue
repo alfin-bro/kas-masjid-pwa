@@ -67,7 +67,7 @@ function sharePortal() {
         </div>
       </div>
       <button type="button" class="bank-infaq-btn" style="color:var(--ibu-ink)" @click="openInfaq('taklim')">
-        <span v-html="ic('qr-code')" />Infaq Majelis Taklim · QRIS / Bank
+        <span v-html="ic('qr-code')" />Salurkan Infaq MT
       </button>
     </section>
 

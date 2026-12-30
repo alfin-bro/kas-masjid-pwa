@@ -1,8 +1,9 @@
 <script setup>
-import { computed } from 'vue';
+import { computed, watchEffect } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { store, toggleLikePost, toggleSavePost, showToast } from '../stores/appStore';
 import { fmt } from '../utils/format';
+import { updateSeoMeta, DEFAULT_OG_IMAGE } from '../utils/seo';
 import { ic } from '../data/icons';
 
 const route = useRoute();
@@ -15,9 +16,21 @@ const likeCount = computed(() => (post.value?.likes || 12) + (liked.value ? 1 : 
 const paragraphs = computed(() => String(post.value?.body || '').split(/\n\s*\n/).filter(Boolean));
 const readMins = computed(() => Math.max(1, Math.round(String(post.value?.body || '').split(/\s+/).length / 130)));
 
+watchEffect(() => {
+  if (!post.value) return;
+  updateSeoMeta({
+    title: `${post.value.title} - Mutiara Hati Masjid Babul Jannah`,
+    description: String(post.value.body || '').replace(/\s+/g, ' ').slice(0, 155),
+    path: `/mutiara-hati/${post.value.id}`,
+    image: post.value.cover || DEFAULT_OG_IMAGE,
+    imageAlt: post.value.title,
+    type: 'article'
+  });
+});
+
 function sharePost() {
   if (!post.value) return;
-  const msg = [`*${post.value.title}*`, `${post.value.tag || 'Mutiara Hati'} — Masjid Babul Jannah`, '', post.value.body.slice(0, 240) + '...', '', `${location.origin}/mutiara-hati/${post.value.id}`].join('\n');
+  const msg = [`*${post.value.title}*`, `${post.value.tag || 'Mutiara Hati'} - Masjid Babul Jannah`, '', post.value.body.slice(0, 240) + '...', '', `${location.origin}/mutiara-hati/${post.value.id}`].join('\n');
   if (navigator.clipboard?.writeText) navigator.clipboard.writeText(msg).catch(() => {});
   window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
   showToast('Artikel disalin & siap dibagikan');

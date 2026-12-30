@@ -1,7 +1,8 @@
 <script setup>
-import { computed } from 'vue';
-import { store, GRP, toggleSavedEv, buildEventWaText, showToast } from '../stores/appStore';
+import { computed, watch } from 'vue';
+import { store, GRP, toggleSavedEv, getEventPoster, shareEventWithImage, showToast } from '../stores/appStore';
 import { fmt, evRelativeLabel, downloadEventIcs } from '../utils/format';
+import { updateSeoMeta, DEFAULT_OG_IMAGE, DEFAULT_SEO_DESC } from '../utils/seo';
 import { ic } from '../data/icons';
 
 const props = defineProps({ ev: { type: Object, default: null } });
@@ -9,13 +10,30 @@ const emit = defineEmits(['close']);
 
 const saved = computed(() => props.ev && store.savedEv.includes(props.ev.id));
 const grpCls = computed(() => !props.ev ? '' : (props.ev.group === 'ibu' ? 'is-ibu' : (props.ev.group === 'umum' ? 'is-umum' : 'is-bapak')));
+const posterSrc = computed(() => (props.ev ? getEventPoster(props.ev) : ''));
+
+watch(() => props.ev, (ev) => {
+  if (ev) {
+    updateSeoMeta({
+      title: `${ev.title} - ${ev.kind} Masjid Babul Jannah`,
+      description: ev.desc || `${ev.kind} ${GRP[ev.group]} bersama ${ev.speaker} pada ${fmt(ev.date, { day: 'numeric', month: 'long', year: 'numeric' })} di Masjid Babul Jannah.`,
+      path: '/kegiatan',
+      image: getEventPoster(ev),
+      imageAlt: `Poster ${ev.title} - Masjid Babul Jannah`
+    });
+  } else {
+    updateSeoMeta({
+      title: 'Kajian & Kegiatan - Masjid Babul Jannah',
+      description: DEFAULT_SEO_DESC,
+      path: window.location.pathname || '/kegiatan',
+      image: DEFAULT_OG_IMAGE
+    });
+  }
+});
 
 function shareWa() {
   if (!props.ev) return;
-  const msg = buildEventWaText(props.ev);
-  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(msg).catch(() => {});
-  window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
-  showToast('Undangan WhatsApp disiapkan & disalin');
+  shareEventWithImage(props.ev);
 }
 
 function addIcs() {
@@ -37,15 +55,8 @@ function addIcs() {
 
       <section class="card">
         <div class="ev-poster-full">
-          <template v-if="ev.poster">
-            <img :src="ev.poster" :alt="ev.title">
-            <span class="poster-ratio-tag">Poster 4:5</span>
-          </template>
-          <div v-else class="poster-placeholder" :class="grpCls">
-            <span v-html="ic('image')" />
-            <b>Placeholder Poster</b>
-            <small>Ukuran ideal: 1080 × 1350 px (4:5)</small>
-          </div>
+          <img :src="posterSrc" :alt="`Poster ${ev.title} - Masjid Babul Jannah`">
+          <span class="poster-ratio-tag">Poster 4:5</span>
         </div>
 
         <div class="ev-badges">

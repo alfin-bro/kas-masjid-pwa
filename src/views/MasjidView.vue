@@ -59,8 +59,8 @@ const sortedPosts = computed(() => [...store.posts].sort((a, b) => b.date.locale
           <p class="page-sub" style="margin-top:3px">Salurkan donasi operasional maupun pembangunan secara transparan</p>
         </div>
       </div>
-      <button type="button" class="btn btn-primary" style="margin-top:12px" @click="openInfaq('ops')">
-        <span v-html="ic('qr-code')" />Salurkan Infaq · QRIS / Bank
+      <button type="button" class="btn btn-primary touch-cta" style="margin-top:12px" @click="openInfaq('ops')">
+        <span v-html="ic('qr-code')" />Salurkan Infaq
       </button>
     </section>
   </div>

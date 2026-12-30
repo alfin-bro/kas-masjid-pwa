@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed } from 'vue';
 import {
-  store, getActiveJumatCycle,
+  store, getActiveJumatCycle, askConfirm,
   addJumatExpense, deleteJumatExpense, updateJumatCycleInfo,
   verifyJumatContribution, rejectJumatContribution, buildJumatReportText, showToast
 } from '../stores/appStore';
@@ -83,6 +83,26 @@ function copyReport() {
 function shareReportWa() {
   window.open(`https://wa.me/?text=${encodeURIComponent(exportModal.value.text)}`, '_blank', 'noopener');
 }
+
+function confirmDeleteExpense(exp) {
+  askConfirm({
+    title: 'Hapus Pengeluaran Belanja?',
+    itemLabel: `${exp.title} (${rp(exp.amount)})`,
+    message: 'Catatan belanja ini akan dihapus dari laporan keuangan Jumat Berkah.',
+    confirmLabel: 'Ya, Hapus',
+    onConfirm: () => deleteJumatExpense(exp.id)
+  });
+}
+
+function confirmRejectContribution(c) {
+  askConfirm({
+    title: 'Tolak Titipan Jumat Berkah?',
+    itemLabel: `${c.donor_name} · ${c.portions} porsi`,
+    message: 'Titipan yang ditolak tidak akan dihitung dalam progres porsi terkumpul.',
+    confirmLabel: 'Ya, Tolak',
+    onConfirm: () => rejectJumatContribution(c.id)
+  });
+}
 </script>
 
 <template>
@@ -148,7 +168,7 @@ function shareReportWa() {
           <b>{{ exp.title }}</b>
           <span class="c-out" style="font-weight:600">−{{ rp(exp.amount) }} · {{ fmt(exp.date, { day: 'numeric', month: 'short' }) }}</span>
         </div>
-        <button type="button" class="ev-btn-del" @click="deleteJumatExpense(exp.id)">Hapus</button>
+        <button type="button" class="ev-btn-del" @click="confirmDeleteExpense(exp)">Hapus</button>
       </div>
       <p v-if="!cycle.expenses.length" class="empty-state">Belum ada catatan belanja Jumat Berkah</p>
     </div>
@@ -195,7 +215,7 @@ function shareReportWa() {
           <button type="button" class="btn btn-primary" style="min-height:44px" @click="verifyJumatContribution(c.id)">
             <span v-html="ic('check')" />Verifikasi
           </button>
-          <button type="button" class="btn btn-danger-ghost" style="min-height:44px" @click="rejectJumatContribution(c.id)">
+          <button type="button" class="btn btn-danger-ghost" style="min-height:44px" @click="confirmRejectContribution(c)">
             Tolak
           </button>
         </div>

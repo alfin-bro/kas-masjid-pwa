@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router';
 import {
   store, ui, FUND_HOME, FUND_SHORT, TARGET, DAILY_CHECKS, GRP,
   balance, sum30, sortedTx, upcomingEv, getDailyHadith, getActiveJumatCycle,
-  getActiveDisplayName, toggleDailyCheck, toggleSavedEv, openInfaq
+  getActiveDisplayName, toggleDailyCheck, toggleSavedEv, openInfaq, getEventPoster
 } from '../stores/appStore';
 import { rp, fmt, fmtUpdated, getPrayers, fmtClock, getHijriDate, day, evRelativeLabel } from '../utils/format';
 import { ic } from '../data/icons';
@@ -37,16 +37,16 @@ const greetingName = computed(() => getActiveDisplayName());
 
 <template>
   <div>
-    <!-- Minimalist Header -->
-    <header class="app-header">
-      <div class="brand-lockup">
-        <img class="brand-logo" src="/logo-masjid.png" alt="Logo Masjid Babul Jannah">
-        <div class="brand-text">
-          <p class="greeting">Assalamu’alaikum, <strong>{{ greetingName }}</strong></p>
+    <!-- Minimalist Header: Mosque Name on Top, Full-Width Greeting Below -->
+    <header class="app-header-wrap">
+      <div class="app-header">
+        <div class="brand-lockup">
+          <img class="brand-logo" src="/logo-masjid.png" alt="Logo Masjid Babul Jannah">
           <h1 class="mosque-name">Masjid Babul Jannah</h1>
         </div>
+        <span class="hijri-pill">{{ hijri }}</span>
       </div>
-      <span class="hijri-pill">{{ hijri }}</span>
+      <p class="home-greeting-line">Assalamu’alaikum, <strong>{{ greetingName }}</strong></p>
     </header>
 
     <!-- Prayer Schedule Dock -->
@@ -119,7 +119,7 @@ const greetingName = computed(() => getActiveDisplayName());
       </div>
 
       <button type="button" class="bank-infaq-btn" @click="openInfaq(homeFund)">
-        <span v-html="ic('qr-code')" />Salurkan Infaq · QRIS / Bank
+        <span v-html="ic('qr-code')" />Salurkan Infaq
       </button>
     </section>
 
@@ -240,10 +240,7 @@ const greetingName = computed(() => getActiveDisplayName());
         @click="selectedEv = e"
       >
         <div class="ev-poster-thumb">
-          <img v-if="e.poster" :src="e.poster" :alt="e.title">
-          <div v-else class="poster-placeholder" :class="e.group === 'ibu' ? 'is-ibu' : (e.group === 'umum' ? 'is-umum' : '')">
-            <span v-html="ic('image')" /><small>Poster<br>4:5</small>
-          </div>
+          <img :src="getEventPoster(e)" :alt="`Poster ${e.title} - Masjid Babul Jannah`" loading="lazy">
         </div>
         <div class="ev-body">
           <div class="ev-row-top">

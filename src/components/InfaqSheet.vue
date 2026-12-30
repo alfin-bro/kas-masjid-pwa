@@ -142,10 +142,10 @@ function confirmViaWa() {
 
       <div class="field" style="margin-top:0">
         <label>Pilih tujuan kas</label>
-        <div class="apple-segment seg-tall" role="group">
+        <div class="apple-segment seg-tall is-3-kas-seg" role="group">
           <button type="button" :aria-pressed="ui.infaqSheet.fund === 'ops'" @click="ui.infaqSheet.fund = 'ops'">Operasional</button>
           <button type="button" :aria-pressed="ui.infaqSheet.fund === 'bangun'" @click="ui.infaqSheet.fund = 'bangun'">Pembangunan</button>
-          <button type="button" :aria-pressed="ui.infaqSheet.fund === 'taklim'" @click="ui.infaqSheet.fund = 'taklim'">Taklim</button>
+          <button type="button" data-seg-val="ibu" :aria-pressed="ui.infaqSheet.fund === 'taklim'" @click="ui.infaqSheet.fund = 'taklim'">MT</button>
         </div>
       </div>
 

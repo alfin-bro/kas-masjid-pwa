@@ -5,7 +5,7 @@ import {
   liveTx, balance, sum30, sortedTx,
   buildMaklumatText, buildTaklimReportText,
   verifyPendingTransfer, rejectPendingTransfer,
-  saveStore, showToast
+  saveStore, showToast, askConfirm
 } from '../stores/appStore';
 import {
   rp, rpCompact, fmt, fmtUpdated, day, pad2,
@@ -255,6 +255,16 @@ function copyExport() {
 function openWaExport() {
   window.open(`https://wa.me/?text=${encodeURIComponent(exportModal.value.text)}`, '_blank', 'noopener');
 }
+
+function confirmRejectTransfer(pt) {
+  askConfirm({
+    title: 'Tolak Konfirmasi Transfer?',
+    itemLabel: `${pt.donor_name} · ${rp(pt.amount)} (${FUND_SHORT[pt.fund]})`,
+    message: 'Konfirmasi transfer yang ditolak tidak akan dicatat masuk ke buku kas masjid.',
+    confirmLabel: 'Ya, Tolak',
+    onConfirm: () => rejectPendingTransfer(pt.id)
+  });
+}
 </script>
 
 <template>
@@ -283,7 +293,7 @@ function openWaExport() {
           <div class="bank-metric-val" style="font-size:12px">{{ rpCompact(bangunBal) }}</div>
         </div>
         <div class="bank-metric" style="padding:8px">
-          <div class="bank-metric-head">Taklim</div>
+          <div class="bank-metric-head">MT</div>
           <div class="bank-metric-val" style="font-size:12px">{{ rpCompact(taklimBal) }}</div>
         </div>
       </div>
@@ -354,7 +364,7 @@ function openWaExport() {
             <button type="button" class="btn btn-primary" style="min-height:44px;padding:0 12px;font-size:13.5px" @click="verifyPendingTransfer(pt.id)">
               <span v-html="ic('check')" />Terima & Masuk Kas
             </button>
-            <button type="button" class="btn btn-danger-ghost" style="min-height:44px;padding:0 12px;font-size:13.5px" @click="rejectPendingTransfer(pt.id)">
+            <button type="button" class="btn btn-danger-ghost" style="min-height:44px;padding:0 12px;font-size:13.5px" @click="confirmRejectTransfer(pt)">
               Tolak
             </button>
           </div>
@@ -521,10 +531,10 @@ function openWaExport() {
 
           <div v-if="allowFundSwitch" class="field">
             <label>Jenis kas</label>
-            <div class="apple-segment" role="group">
+            <div class="apple-segment is-3-kas-seg" role="group">
               <button type="button" :aria-pressed="txModal.fund === 'ops'" @click="txModal.fund = 'ops'">Operasional</button>
               <button type="button" :aria-pressed="txModal.fund === 'bangun'" @click="txModal.fund = 'bangun'">Pembangunan</button>
-              <button type="button" :aria-pressed="txModal.fund === 'taklim'" @click="txModal.fund = 'taklim'">Taklim</button>
+              <button type="button" data-seg-val="ibu" :aria-pressed="txModal.fund === 'taklim'" @click="txModal.fund = 'taklim'">MT</button>
             </div>
           </div>
 

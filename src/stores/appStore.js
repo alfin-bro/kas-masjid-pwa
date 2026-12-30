@@ -15,12 +15,22 @@ export const CAT = {
 };
 
 export const POSTER_PRESETS = [
-  { key: 'placeholder', label: 'Placeholder', src: '' },
   { key: 'bapak', label: 'Masjid', src: '/assets/kajian-bapak.jpg' },
   { key: 'ibu', label: 'Serambi', src: '/assets/kajian-ibu.jpg' },
   { key: 'sosial', label: 'Jum’at', src: '/assets/jumat-berkah.jpg' },
   { key: 'hero', label: 'Halaman', src: '/assets/masjid-hero.jpg' }
 ];
+
+export function defaultEventPoster(group) {
+  if (group === 'ibu') return '/assets/kajian-ibu.jpg';
+  if (group === 'umum') return '/assets/jumat-berkah.jpg';
+  return '/assets/kajian-bapak.jpg';
+}
+
+export function getEventPoster(e) {
+  if (e?.poster) return e.poster;
+  return defaultEventPoster(e?.group);
+}
 
 export const DONATION = {
   ops: {
@@ -186,8 +196,8 @@ const DEFAULT_DATA = {
     mkEv(201, 1, 'bapak', 'Kajian', 'Fiqih shalat berjamaah & adab saf', 'Ust. Ahmad Fauzi, Lc.', 'Ba’da Maghrib', 'Ruang Utama', 'Membahas adab makmum masbuq, meluruskan shaf, dan keutamaan shalat berjamaah di masjid. Terbuka untuk jamaah Bapak-bapak.', '/assets/kajian-bapak.jpg'),
     mkEv(202, 2, 'ibu', 'Kajian', 'Adab dan harmonisasi keluarga sakinah', 'Ustzh. Siti Aminah', '09.00 WIB', 'Serambi Timur', 'Kajian rutin Majlis Taklim Ibu-ibu membahas membangun ketenangan rumah tangga sesuai teladan Rasulullah. Disarankan membawa catatan.', '/assets/kajian-ibu.jpg'),
     mkEv(203, 3, 'umum', 'Sosial', 'Jum’at Berkah: berbagi 150 paket makan', 'Bidang Sosial & Relawan DKM', 'Ba’da Jum’at', 'Halaman Masjid', 'Program rutin berbagi nasi box dan kurma untuk jamaah Jum’at, pengemudi ojek daring, dan warga sekitar Mustika Park Place.', '/assets/jumat-berkah.jpg'),
-    mkEv(204, 4, 'bapak', 'Sosial', 'Kerja bakti & eco-mosque halaman masjid', 'Koordinator DKM', '07.00 WIB', 'Halaman Masjid', 'Gotong royong membersihkan area parkir, tempat wudhu, dan penghijauan taman masjid. Tersedia sarapan hangat bersama jamaah.', ''),
-    mkEv(205, 5, 'ibu', 'Pendidikan', 'Kelas Tahsin & Tadarus Al-Qur’an (BBAQ)', 'Ustzh. Nur Hasanah', '16.00 WIB', 'Ruang TPQ', 'Perbaikan makharijul huruf dan tajwid Juz 30 secara berkelompok. Harap membawa mushaf Al-Qur’an masing-masing.', ''),
+    mkEv(204, 4, 'bapak', 'Sosial', 'Kerja bakti & eco-mosque halaman masjid', 'Koordinator DKM', '07.00 WIB', 'Halaman Masjid', 'Gotong royong membersihkan area parkir, tempat wudhu, dan penghijauan taman masjid. Tersedia sarapan hangat bersama jamaah.', '/assets/masjid-hero.jpg'),
+    mkEv(205, 5, 'ibu', 'Pendidikan', 'Kelas Tahsin & Tadarus Al-Qur’an (BBAQ)', 'Ustzh. Nur Hasanah', '16.00 WIB', 'Ruang TPQ', 'Perbaikan makharijul huruf dan tajwid Juz 30 secara berkelompok. Harap membawa mushaf Al-Qur’an masing-masing.', '/assets/kajian-ibu.jpg'),
     mkEv(206, 6, 'umum', 'Sosial', 'Santunan anak yatim & paket sembako dhuafa', 'Baitul Maal Babul Jannah', '08.30 WIB', 'Serambi Utama', 'Penyaluran santunan bulanan dan paket sembako hasil infaq jamaah kepada anak yatim serta keluarga prasejahtera sekitar Setu.', '/assets/jumat-berkah.jpg'),
     mkEv(207, 8, 'bapak', 'Pendidikan', 'Pelatihan pengurusan jenazah (Fardhu Kifayah)', 'Ust. Ridwan Hakim', '08.00 WIB', 'Ruang Utama', 'Praktik langsung memandikan, mengkafani, dan menshalatkan jenazah sesuai sunnah agar setiap blok memiliki kader terlatih.', '/assets/kajian-bapak.jpg'),
     mkEv(208, 9, 'ibu', 'Kajian', 'Fiqih wanita & amalan harian muslimah', 'Ustzh. Rahmawati, M.Ag.', '09.30 WIB', 'Serambi Timur', 'Pembahasan praktis fiqih bersuci, shalat, dan menjaga istiqamah amalan sunnah di tengah aktivitas rumah tangga.', '/assets/kajian-ibu.jpg'),
@@ -258,7 +268,7 @@ const DEFAULT_DATA = {
     {
       id: 501,
       category: 'sakit',
-      title: 'Mohon doa kesembuhan untuk Bpk. H. Mulyadi (Blok C2)',
+      title: 'Mohon doa kesembuhan untuk Bpk. H. Prabowo (Blok C2)',
       description: 'Saat ini beliau sedang menjalani perawatan rawat inap di RS Hermina Grand Wisata. Mohon keikhlasan doa seluruh jamaah agar Allah mengangkat penyakit beliau dan diberi kesembuhan sempurna.',
       status: 'approved',
       amin_count: 34,
@@ -456,12 +466,20 @@ function loadState() {
           return def && !st.gender ? { ...st, gender: def.gender } : st;
         })
         : structuredClone(DEFAULT_DATA.staff);
+      const migratedEv = raw.ev.map((e) => (e && !e.poster ? { ...e, poster: defaultEventPoster(e.group) } : e));
       return Object.assign(structuredClone(DEFAULT_DATA), raw, {
+        ev: migratedEv,
         session: Object.assign(structuredClone(DEFAULT_DATA.session), raw.session || {}),
         profile: Object.assign(structuredClone(DEFAULT_DATA.profile), raw.profile || {}),
         roles: mergedRoles,
         staff: mergedStaff,
-        announcements: Array.isArray(raw.announcements) ? raw.announcements : structuredClone(DEFAULT_DATA.announcements),
+        announcements: Array.isArray(raw.announcements)
+          ? raw.announcements.map((a) => ({
+            ...a,
+            title: typeof a.title === 'string' ? a.title.replace(/Mulyadi/gi, 'Prabowo') : a.title,
+            description: typeof a.description === 'string' ? a.description.replace(/Mulyadi/gi, 'Prabowo') : a.description
+          }))
+          : structuredClone(DEFAULT_DATA.announcements),
         aminedAnnouncements: Array.isArray(raw.aminedAnnouncements) ? raw.aminedAnnouncements : [],
         facility_reports: Array.isArray(raw.facility_reports) ? raw.facility_reports : structuredClone(DEFAULT_DATA.facility_reports),
         jumat_berkah_cycles: Array.isArray(raw.jumat_berkah_cycles) && raw.jumat_berkah_cycles.length
@@ -481,6 +499,15 @@ export const ui = reactive({
   toast: '',
   infaqSheet: { open: false, fund: 'ops', method: 'qris' },
   doaModal: { open: false, donor: 'Hamba Allah', purpose: 'Infaq Masjid Babul Jannah', summary: '' },
+  confirmModal: {
+    open: false,
+    title: 'Konfirmasi Hapus',
+    itemLabel: '',
+    message: 'Pastikan kembali sebelum melanjutkan. Data yang dihapus tidak dapat dikembalikan.',
+    confirmLabel: 'Ya, Hapus',
+    cancelLabel: 'Batal',
+    onConfirm: null
+  },
   cityPopover: false
 });
 
@@ -515,6 +542,35 @@ export function openDoaModal({ donor = 'Hamba Allah', purpose = 'Infaq Masjid Ba
 
 export function closeDoaModal() {
   ui.doaModal.open = false;
+}
+
+export function askConfirm({
+  title = 'Konfirmasi Hapus',
+  itemLabel = '',
+  message = 'Pastikan kembali sebelum melanjutkan. Data yang dihapus tidak dapat dikembalikan.',
+  confirmLabel = 'Ya, Hapus',
+  cancelLabel = 'Batal',
+  onConfirm = null
+} = {}) {
+  ui.confirmModal.title = title;
+  ui.confirmModal.itemLabel = itemLabel;
+  ui.confirmModal.message = message;
+  ui.confirmModal.confirmLabel = confirmLabel;
+  ui.confirmModal.cancelLabel = cancelLabel;
+  ui.confirmModal.onConfirm = typeof onConfirm === 'function' ? onConfirm : null;
+  ui.confirmModal.open = true;
+}
+
+export function closeConfirm() {
+  ui.confirmModal.open = false;
+  ui.confirmModal.onConfirm = null;
+}
+
+export function runConfirm() {
+  const fn = ui.confirmModal.onConfirm;
+  ui.confirmModal.open = false;
+  ui.confirmModal.onConfirm = null;
+  if (typeof fn === 'function') fn();
 }
 
 // Finance selectors
@@ -811,6 +867,7 @@ export function buildTaklimReportText(ym, treasurer) {
 
 export function buildEventWaText(e) {
   const fullDate = fmt(e.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const portalUrl = 'https://dkm-babul-jannah.netlify.app/kegiatan';
   return [
     '_Assalamu\'alaikum Warahmatullahi Wabarakatuh_',
     '',
@@ -823,11 +880,42 @@ export function buildEventWaText(e) {
     `Lokasi : ${e.place}, Masjid Babul Jannah (Mustika Park Place, Setu - Bekasi)`,
     ...(e.desc ? ['', e.desc] : []),
     '',
+    `Info lengkap & jadwal: ${portalUrl}`,
     'Mari hadir dan ajak keluarga serta tetangga. Semoga langkah kita menuju majelis kebaikan diberkahi Allah SWT.',
     '',
     '_Wassalamu\'alaikum Warahmatullahi Wabarakatuh_',
     'Bagian Media & Dakwah - DKM Babul Jannah'
   ].join('\n');
+}
+
+export async function shareEventWithImage(e) {
+  if (!e) return;
+  const msg = buildEventWaText(e);
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(msg).catch(() => {});
+
+  const posterSrc = getEventPoster(e);
+  if (navigator.share && navigator.canShare && posterSrc) {
+    try {
+      const resp = await fetch(posterSrc);
+      const blob = await resp.blob();
+      const ext = blob.type === 'image/png' ? 'png' : 'jpg';
+      const file = new File([blob], `poster-kegiatan-babul-jannah.${ext}`, { type: blob.type || 'image/jpeg' });
+      if (navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          title: `${e.title} - Masjid Babul Jannah`,
+          text: msg,
+          files: [file]
+        });
+        showToast('Undangan & poster kegiatan dibagikan');
+        return;
+      }
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+    }
+  }
+
+  window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
+  showToast('Undangan WhatsApp disiapkan & disalin');
 }
 
 // ============================================================
@@ -899,6 +987,13 @@ export function setAnnouncementStatus(id, status) {
   showToast(status === 'approved' ? 'Kabar disetujui & tampil publik' : 'Status kabar diperbarui');
 }
 
+export function deleteAnnouncement(id) {
+  store.announcements = store.announcements.filter((a) => a.id !== id);
+  store.aminedAnnouncements = store.aminedAnnouncements.filter((x) => x !== id);
+  saveStore();
+  showToast('Kabar warga dihapus');
+}
+
 // ============================================================
 // Actions: 2A. Lapor Fasilitas Marbot (facility_reports)
 // ============================================================
@@ -925,6 +1020,12 @@ export function updateFacilityStatus(id, status, afterPhotoUrl = '') {
   if (afterPhotoUrl) item.after_photo_url = afterPhotoUrl;
   saveStore();
   showToast(`Status laporan diubah ke ${FACILITY_STATUS[status]?.label || status}`);
+}
+
+export function deleteFacilityReport(id) {
+  store.facility_reports = store.facility_reports.filter((r) => r.id !== id);
+  saveStore();
+  showToast('Laporan fasilitas dihapus');
 }
 
 // ============================================================
